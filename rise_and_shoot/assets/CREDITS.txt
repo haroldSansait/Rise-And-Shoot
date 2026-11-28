@@ -1,0 +1,78 @@
+RISE AND SHOOT — ASSET CREDITS & LICENSE REGISTER
+==================================================
+
+[SPRITES & TILESETS]
+- assets/sprites/hero_sheet.png
+  Author: Rise and Shoot Team (Original Art via tools/generate_assets.py)
+  License: Original Team Asset (CC0)
+  Source: In-house
+
+- assets/sprites/jaredian_scout.png
+- assets/sprites/jaredian_trooper.png
+- assets/sprites/jaredian_guard.png
+- assets/sprites/jaredian_brute.png
+- assets/sprites/jaredian_general_p1.png
+- assets/sprites/jaredian_general_p2.png
+  Author: Rise and Shoot Team (Original Art via tools/generate_assets.py)
+  License: Original Team Asset (CC0)
+  Source: In-house
+
+- assets/tiles/dungeon_tileset.png
+- assets/vfx/projectiles.png
+- assets/vfx/effects.png
+  Author: Rise and Shoot Team (Original Art via tools/generate_assets.py)
+  License: Original Team Asset (CC0)
+  Source: In-house
+
+[AUDIO / SFX]
+All 12 SFX below were imported from the team's local RPG_Pixel_SFX pack
+(trimmed and converted to 44.1kHz 16-bit stereo PCM via tools/import_sfx.py;
+no README/LICENSE file was present inside RPG_Pixel_SFX).
+
+- assets/sfx/ui_move.wav
+  Original Source File: RPG_Pixel_SFX/UIClick_INTERFACE-Metallic Click_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/ui_select.wav
+  Original Source File: RPG_Pixel_SFX/UIClick_INTERFACE-Positive Click_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/ui_locked.wav
+  Original Source File: RPG_Pixel_SFX/UIMisc_INTERFACE-Lock_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/player_shoot.wav
+  Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Zap Laser_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/enemy_shoot.wav
+  Original Source File: RPG_Pixel_SFX/DSGNTonl_SKILL RELEASE-Dark Energy Sphere_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/enemy_hit.wav
+  Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Laser Pebble_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/enemy_death.wav
+  Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Cruncher_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/player_hurt.wav
+  Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Bit Kick_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/portal_open.wav
+  Original Source File: RPG_Pixel_SFX/MAGSpel_CAST-Energy Riser_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/boss_phase.wav
+  Original Source File: RPG_Pixel_SFX/MAGSpel_CAST-Strong Energy_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/victory.wav
+  Original Source File: RPG_Pixel_SFX/DSGNSynth_BUFF-Mecha Level Up_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/game_over.wav
+  Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Forced Shutdown_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]

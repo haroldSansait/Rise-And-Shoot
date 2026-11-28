@@ -1,0 +1,5 @@
+﻿RPG_Pixel_SFX/
+__pycache__/
+*.pyc
+.venv/
+*.zip
