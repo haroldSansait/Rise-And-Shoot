@@ -2,7 +2,7 @@
 Asset loading, integer scaling, horizontal flip caching, hit-flash silhouette
 generation, dt-driven SpriteAnimator, and safe pygame.mixer SFX manager.
 
-Golden Rules (Animation Standards.md, SFX Library.md & Asset Import Pipeline.md):
+Golden Rules (Animation Standards.md & SFX Library.md):
 - Load all PNGs and WAVs ONCE at startup AFTER pygame.display.set_mode().
 - Always use os.path.join relative to __file__ and .convert_alpha().
 - Always scale pixel art using integer pygame.transform.scale() (NEVER smoothscale).
@@ -76,13 +76,15 @@ class SpriteAnimator:
 
     def __init__(self, animations: dict, default_state: str = "idle"):
         self.animations = animations
-        self.state = default_state
+        self.state = default_state if default_state in animations else next(iter(animations))
         self.facing = "right"
         self.frame_index = 0
         self.timer = 0.0
         self.finished = False
 
     def set_state(self, new_state: str, force_reset: bool = False) -> None:
+        if new_state not in self.animations:
+            return
         if new_state != self.state or force_reset:
             self.state = new_state
             self.frame_index = 0
@@ -118,75 +120,152 @@ class SpriteAnimator:
 
 
 class AssetManager:
-    """Loads and caches every sprite sheet, tile, VFX strip, SFX, shadow, and font once at startup."""
+    """Loads and caches every sprite sheet, weapon, summon, tileset, VFX, SFX, and font once."""
 
     def __init__(self) -> None:
-        self.scale = settings.PIXEL_SCALE
+        self.scale = settings.PIXEL_SCALE  # 2x integer pixel scaling (zero mixels)
 
-        # 1. Character sprite animations (4x4 uniform grid contract)
+        # 1. Character & Summon Sprite Animations
         self.character_anims: dict[str, dict] = {}
-        character_specs = [
-            ("hero", "hero_sheet.png", 16),
-            ("scout", "jaredian_scout.png", 16),
-            ("trooper", "jaredian_trooper.png", 16),
-            ("guard", "jaredian_guard.png", 16),
-            ("brute", "jaredian_brute.png", 24),
-            ("general_p1", "jaredian_general_p1.png", 32),
-            ("general_p2", "jaredian_general_p2.png", 32),
+
+        # 1a. Ghost (24x24, 4x3)
+        ghost_sheet = load_image("sprites", "ghost_sheet.png", alpha=True)
+        self.character_anims["ghost"] = {
+            "float_idle": {**slice_row(ghost_sheet, 0, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 6.0, "loop": True},
+            "float_move": {**slice_row(ghost_sheet, 1, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 10.0, "loop": True},
+            "possess_dive": {**slice_row(ghost_sheet, 2, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 14.0, "loop": False},
+        }
+
+        # 1b. Playable Trio (Harold, MJ, Bai: 24x24, 4x6) + 4x Menu Showcase (96x96)
+        self.showcase_anims: dict[str, dict] = {}
+        for char_id in ("harold", "mj", "bai"):
+            sheet = load_image("sprites", f"{char_id}_sheet.png", alpha=True)
+            self.character_anims[char_id] = self._build_playable_animations(sheet, 24)
+            self.showcase_anims[char_id] = {
+                "idle": {**slice_row(sheet, 2, 24, 24, 4, scale=4, with_flash=False), "fps": 6.0, "loop": True}
+            }
+
+        # 1c. Standard 4x4 Entities (Hero fallback, Jaredians, Boss P1 & P2)
+        standard_specs = [
+            ("hero", "hero_sheet.png", 24),
+            ("scout", "jaredian_scout.png", 24),
+            ("trooper", "jaredian_trooper.png", 24),
+            ("guard", "jaredian_guard.png", 24),
+            ("brute", "jaredian_brute.png", 32),
+            ("general_p1", "jaredian_general_p1.png", 48),
+            ("general_p2", "jaredian_general_p2.png", 48),
         ]
-        hero_sheet = None
-        for key, filename, cell_size in character_specs:
+        for key, filename, cell_size in standard_specs:
             sheet = load_image("sprites", filename, alpha=True)
-            if key == "hero":
-                hero_sheet = sheet
             self.character_anims[key] = self._build_character_animations(sheet, cell_size)
 
-        # Pre-cached 5x integer-scaled Hero showcase idle animation (80x80) for Main Menu balance
-        self.hero_showcase_anims = {
-            "idle": {
-                **slice_row(hero_sheet, 0, 16, 16, 4, scale=5, with_flash=False),
-                "fps": 6.0,
-                "loop": True,
-            }
+        # 1d. Ability Summons (NPA Red-Bandana Soldier, Jett, Mt. Kanlaon)
+        npa_sheet = load_image("sprites", "summon_npa_soldier.png", alpha=True)
+        self.character_anims["npa_soldier"] = {
+            "idle": {**slice_row(npa_sheet, 0, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 6.0, "loop": True},
+            "walk": {**slice_row(npa_sheet, 1, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 10.0, "loop": True},
+            "shoot": {**slice_row(npa_sheet, 2, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 14.0, "loop": False},
         }
 
-        # 2. Dungeon tileset (16x16 native, 8x4 grid -> 48x48 display tiles)
-        tileset = load_image("tiles", "dungeon_tileset.png", alpha=True)
-        self.tiles = self._slice_tileset(tileset)
+        jett_sheet = load_image("sprites", "summon_jett.png", alpha=True)
+        self.character_anims["jett"] = {
+            "idle": {**slice_row(jett_sheet, 0, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 8.0, "loop": True},
+            "wind_dash": {**slice_row(jett_sheet, 1, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 14.0, "loop": True},
+            "throw_knives": {**slice_row(jett_sheet, 2, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 16.0, "loop": False},
+            "vanish": {**slice_row(jett_sheet, 3, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 12.0, "loop": False},
+        }
 
-        # 3. Projectiles (8x8 native, 4x3 grid -> 24x24 display)
+        kanlaon_sheet = load_image("sprites", "summon_kanlaon.png", alpha=True)
+        self.character_anims["kanlaon"] = {
+            "erupt_idle": {**slice_row(kanlaon_sheet, 0, 48, 48, 4, scale=self.scale, with_flash=False), "fps": 7.0, "loop": True},
+            "spew_lava": {**slice_row(kanlaon_sheet, 1, 48, 48, 4, scale=self.scale, with_flash=False), "fps": 12.0, "loop": False},
+        }
+
+        # 2. Held Weapon Sprites (weapons.png: 24x12 cells, 2 cols x 7 rows)
+        weapons_sheet = load_image("sprites", "weapons.png", alpha=True)
+        weapon_order = ["pistol", "ak47", "vandal", "karambit", "m16", "hands", "shotgun"]
+        self.weapons: dict[str, dict[str, pygame.Surface]] = {}
+        for row_idx, w_key in enumerate(weapon_order):
+            raw_idle = weapons_sheet.subsurface(pygame.Rect(0, row_idx * 12, 24, 12))
+            raw_fire = weapons_sheet.subsurface(pygame.Rect(24, row_idx * 12, 24, 12))
+            scaled_idle = pygame.transform.scale(raw_idle, (48, 24))
+            scaled_fire = pygame.transform.scale(raw_fire, (48, 24))
+            self.weapons[w_key] = {
+                "idle": scaled_idle,
+                "fire": scaled_fire,
+                "idle_flip": pygame.transform.flip(scaled_idle, False, True),
+                "fire_flip": pygame.transform.flip(scaled_fire, False, True),
+                "icon": pygame.transform.scale(raw_idle, (36, 18)),
+            }
+
+        # 3. Dungeon Tileset (24x24 native @ 2x -> 48x48) & Lobby Tileset
+        tileset = load_image("tiles", "dungeon_tileset.png", alpha=True)
+        self.tiles = self._slice_dungeon_tileset(tileset)
+
+        lobby_sheet = load_image("tiles", "lobby_tileset.png", alpha=True)
+        self.lobby_tiles = self._slice_lobby_tileset(lobby_sheet)
+
+        # 4. Projectiles (12x12 native @ 2x -> 24x24, 4x7 grid)
         proj_sheet = load_image("vfx", "projectiles.png", alpha=True)
         self.projectiles = {
-            "player": slice_row(proj_sheet, 0, 8, 8, 4, scale=self.scale, with_flash=False)["right"],
-            "enemy": slice_row(proj_sheet, 1, 8, 8, 4, scale=self.scale, with_flash=False)["right"],
-            "boss": slice_row(proj_sheet, 2, 8, 8, 4, scale=self.scale, with_flash=False)["right"],
+            "pistol": slice_row(proj_sheet, 0, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
+            "ak47": slice_row(proj_sheet, 1, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
+            "vandal": slice_row(proj_sheet, 2, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
+            "m16": slice_row(proj_sheet, 3, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
+            "shotgun": slice_row(proj_sheet, 4, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
+            "enemy": slice_row(proj_sheet, 5, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
+            "boss": slice_row(proj_sheet, 6, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
         }
+        self.projectiles["player"] = self.projectiles["pistol"]
 
-        # 4. One-shot VFX strips (16x16 native, 4x3 grid -> 48x48 display)
+        # 5. Combat & Ability VFX Strips (24x24 native @ 2x -> 48x48)
         fx_sheet = load_image("vfx", "effects.png", alpha=True)
+        ab_sheet = load_image("vfx", "ability_vfx.png", alpha=True)
+        self.projectiles["jett_kunai"] = slice_row(ab_sheet, 2, 24, 24, 4, scale=self.scale, with_flash=False)["right"]
+
         self.vfx = {
             "muzzle": {
-                "frames": slice_row(fx_sheet, 0, 16, 16, 3, scale=self.scale, with_flash=False)["right"],
-                "fps": 20.0,
+                "frames": slice_row(fx_sheet, 0, 24, 24, 3, scale=self.scale, with_flash=False)["right"],
+                "fps": 22.0,
             },
             "impact": {
-                "frames": slice_row(fx_sheet, 1, 16, 16, 4, scale=self.scale, with_flash=False)["right"],
+                "frames": slice_row(fx_sheet, 1, 24, 24, 4, scale=self.scale, with_flash=False)["right"],
                 "fps": 18.0,
             },
             "defeat": {
-                "frames": slice_row(fx_sheet, 2, 16, 16, 4, scale=self.scale, with_flash=False)["right"],
+                "frames": slice_row(fx_sheet, 2, 24, 24, 4, scale=self.scale, with_flash=False)["right"],
+                "fps": 14.0,
+            },
+            "deflect": {
+                "frames": slice_row(fx_sheet, 3, 24, 24, 4, scale=self.scale, with_flash=False)["right"],
+                "fps": 20.0,
+            },
+            "karambit_slash": {
+                "frames": slice_row(ab_sheet, 0, 24, 24, 4, scale=3, with_flash=False)["right"],
+                "fps": 22.0,
+            },
+            "hands_punch": {
+                "frames": slice_row(ab_sheet, 1, 24, 24, 4, scale=3, with_flash=False)["right"],
+                "fps": 24.0,
+            },
+            "kanlaon_explosion": {
+                "frames": slice_row(ab_sheet, 3, 24, 24, 4, scale=4, with_flash=False)["right"],
+                "fps": 14.0,
+            },
+            "kanlaon_meteor": {
+                "frames": slice_row(ab_sheet, 4, 24, 24, 4, scale=self.scale, with_flash=False)["right"],
                 "fps": 14.0,
             },
         }
 
-        # 5. Pre-cached grounded shadow ellipses (zero per-frame surface creation)
+        # 6. Pre-cached grounded shadow ellipses (zero per-frame Surface allocation)
         self.shadows = {
             "small": self._make_shadow(34, 14),
             "medium": self._make_shadow(52, 20),
-            "large": self._make_shadow(74, 26),
+            "large": self._make_shadow(76, 26),
         }
 
-        # 6. Pre-cached UI fonts
+        # 7. Pre-cached UI fonts
         self.fonts = {
             "title": pygame.font.SysFont("consolas", 52, bold=True),
             "heading": pygame.font.SysFont("consolas", 30, bold=True),
@@ -196,7 +275,7 @@ class AssetManager:
             "small": pygame.font.SysFont("consolas", 13, bold=True),
         }
 
-        # 7. Safe pygame.mixer audio initialization & one-time SFX loading
+        # 8. Safe pygame.mixer audio initialization & one-time SFX loading
         self.mixer_ready = False
         self.muted = False
         self.sfx: dict[str, pygame.mixer.Sound] = {}
@@ -245,6 +324,43 @@ class AssetManager:
             self.play_sfx("ui_select")
         return self.muted
 
+    def _build_playable_animations(self, sheet: pygame.Surface, cell_size: int) -> dict:
+        """Build 6-row playable character animations (dormant, eyes_ignite, idle, walk, attack, ability, hit, death)."""
+        dormant = slice_row(sheet, 0, cell_size, cell_size, 4, scale=self.scale)
+        dormant.update({"fps": 4.0, "loop": True})
+
+        eyes_ignite = slice_row(sheet, 1, cell_size, cell_size, 4, scale=self.scale)
+        eyes_ignite.update({"fps": 9.0, "loop": False})
+
+        idle = slice_row(sheet, 2, cell_size, cell_size, 4, scale=self.scale)
+        idle.update({"fps": 6.0, "loop": True})
+
+        walk = slice_row(sheet, 3, cell_size, cell_size, 4, scale=self.scale)
+        walk.update({"fps": 10.0, "loop": True})
+
+        attack = slice_row(sheet, 4, cell_size, cell_size, 4, scale=self.scale)
+        attack.update({"fps": 14.0, "loop": False})
+
+        ability = slice_row(sheet, 5, cell_size, cell_size, 2, scale=self.scale, start_col=0)
+        ability.update({"fps": 10.0, "loop": False})
+
+        hit = slice_row(sheet, 5, cell_size, cell_size, 1, scale=self.scale, start_col=2)
+        hit.update({"fps": 12.0, "loop": False})
+
+        death = slice_row(sheet, 5, cell_size, cell_size, 2, scale=self.scale, start_col=2)
+        death.update({"fps": 8.0, "loop": False})
+
+        return {
+            "dormant": dormant,
+            "eyes_ignite": eyes_ignite,
+            "idle": idle,
+            "walk": walk,
+            "attack": attack,
+            "ability": ability,
+            "hit": hit,
+            "death": death,
+        }
+
     def _build_character_animations(self, sheet: pygame.Surface, cell_size: int) -> dict:
         """Build standard idle/walk/attack/hit/death animation dictionary from a 4x4 sheet."""
         idle = slice_row(sheet, 0, cell_size, cell_size, 4, scale=self.scale)
@@ -270,11 +386,11 @@ class AssetManager:
             "death": death,
         }
 
-    def _slice_tileset(self, sheet: pygame.Surface) -> dict:
-        """Slice dungeon_tileset.png (16x16 cells, 8x4) into named pre-scaled surfaces."""
+    def _slice_dungeon_tileset(self, sheet: pygame.Surface) -> dict:
+        """Slice dungeon_tileset.png (24x24 cells, 8x4) into pre-scaled surfaces."""
         def get_tile(col: int, row: int, scale: int = self.scale) -> pygame.Surface:
-            raw = sheet.subsurface(pygame.Rect(col * 16, row * 16, 16, 16))
-            return pygame.transform.scale(raw, (16 * scale, 16 * scale))
+            raw = sheet.subsurface(pygame.Rect(col * 24, row * 24, 24, 24))
+            return pygame.transform.scale(raw, (24 * scale, 24 * scale))
 
         return {
             "floors": [get_tile(c, 0) for c in range(4)],
@@ -284,11 +400,11 @@ class AssetManager:
             "pillar": get_tile(1, 1),
             "barricade": get_tile(2, 1),
             "crate_alt": get_tile(3, 1),
-            # UI icons scaled 2x -> 32x32 for crisp HUD and level cards
-            "heart_full": get_tile(4, 1, scale=2),
-            "heart_empty": get_tile(5, 1, scale=2),
-            "lock_icon": get_tile(6, 1, scale=2),
-            "clear_badge": get_tile(7, 1, scale=2),
+            # Crisp 1x UI icons (24x24 native -> 24x24 clean pixel icons)
+            "heart_full": get_tile(4, 1, scale=1),
+            "heart_empty": get_tile(5, 1, scale=1),
+            "lock_icon": get_tile(6, 1, scale=1),
+            "clear_badge": get_tile(7, 1, scale=1),
             # Spikes (Row 2)
             "spike_safe": get_tile(0, 2),
             "spike_telegraph": get_tile(1, 2),
@@ -298,16 +414,47 @@ class AssetManager:
             "portal_active": [get_tile(c, 3) for c in range(1, 5)],
         }
 
+    def _slice_lobby_tileset(self, sheet: pygame.Surface) -> dict:
+        """Slice lobby_tileset.png (24x24 tiles + 48x48 ornate Lobby Portal)."""
+        def get24(col: int, row: int) -> pygame.Surface:
+            raw = sheet.subsurface(pygame.Rect(col * 24, row * 24, 24, 24))
+            return pygame.transform.scale(raw, (24 * self.scale, 24 * self.scale))
+
+        portal_frames = []
+        for f in range(4):
+            raw = sheet.subsurface(pygame.Rect(f * 48, 48, 48, 48))
+            portal_frames.append(pygame.transform.scale(raw, (48 * self.scale, 48 * self.scale)))
+
+        return {
+            "floors": [get24(c, 0) for c in range(4)],
+            "walls": [get24(4, 0), get24(5, 0)],
+            "rug_center": get24(6, 0),
+            "rug_edge": get24(7, 0),
+            "pedestals": {
+                "harold": get24(0, 1),
+                "mj": get24(1, 1),
+                "bai": get24(2, 1),
+            },
+            "torches": [get24(3 + f, 1) for f in range(4)],
+            "console": get24(7, 1),
+            "portal": portal_frames,
+        }
+
     @staticmethod
     def _make_shadow(width: int, height: int) -> pygame.Surface:
         surf = pygame.Surface((width, height), pygame.SRCALPHA)
         pygame.draw.ellipse(surf, (10, 12, 20, 115), (0, 0, width, height))
         return surf
 
-    def create_animator(self, entity_key: str) -> SpriteAnimator:
+    def create_animator(self, entity_key: str, default_state: str = "idle") -> SpriteAnimator:
         """Return a fresh SpriteAnimator backed by pre-cached frames."""
-        return SpriteAnimator(self.character_anims[entity_key], default_state="idle")
+        return SpriteAnimator(self.character_anims[entity_key], default_state=default_state)
+
+    def create_showcase_animator(self, char_id: str = "harold") -> SpriteAnimator:
+        """Return a 4x-scaled idle SpriteAnimator (96x96) for balanced Main Menu display."""
+        key = char_id if char_id in self.showcase_anims else "harold"
+        return SpriteAnimator(self.showcase_anims[key], default_state="idle")
 
     def create_hero_showcase_animator(self) -> SpriteAnimator:
-        """Return a 5x-scaled idle SpriteAnimator for balanced Main Menu display."""
-        return SpriteAnimator(self.hero_showcase_anims, default_state="idle")
+        """Backward-compatible helper returning Harold's 4x showcase animator."""
+        return self.create_showcase_animator("harold")

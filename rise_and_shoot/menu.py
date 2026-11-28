@@ -3,7 +3,7 @@ MainMenu and LevelSelect screens for Rise and Shoot.
 
 Beveled 16-bit arcade pixel-art UI with primary keyboard navigation
 (Arrow Keys / WASD + Enter + Esc) and additive mouse hover/left-click support.
-Strictly enforces the Level Lock Rule from Data and Progression System.md.
+Strictly enforces the canonical Level Lock Rule from Data and Progression System.md.
 """
 
 import math
@@ -25,15 +25,12 @@ def _build_menu_backdrop(assets) -> pygame.Surface:
             variant = (row * 7 + col * 13) % len(floor_tiles)
             surf.blit(floor_tiles[variant], (col * ts, row * ts))
 
-    # Dark base veil so UI cards and typography pop cleanly
     veil = pygame.Surface((w, h), pygame.SRCALPHA)
     veil.fill((12, 16, 28, 178))
 
-    # Subtle scanline depth (every 4px)
     for y in range(0, h, 4):
         pygame.draw.line(veil, (8, 10, 18, 42), (0, y), (w, y), 1)
 
-    # Corner/edge dark vignette frames (clean layered bands)
     for thickness, alpha in ((56, 36), (34, 52), (16, 76)):
         pygame.draw.rect(veil, (8, 10, 18, alpha), (0, 0, w, thickness))
         pygame.draw.rect(veil, (8, 10, 18, alpha), (0, h - thickness, w, thickness))
@@ -54,14 +51,12 @@ def _draw_pedestal(
 ) -> None:
     """Draw a glowing circular 16-bit showcase floor pedestal."""
     cx, cy = center
-    # Outer dark stone base
     base_rect = pygame.Rect(cx - radius_x - 6, cy - radius_y + 4, (radius_x + 6) * 2, radius_y * 2)
     pygame.draw.ellipse(surface, settings.COLOR_OUTLINE, base_rect)
     top_rect = pygame.Rect(cx - radius_x, cy - radius_y, radius_x * 2, radius_y * 2)
     pygame.draw.ellipse(surface, (34, 42, 62), top_rect)
     pygame.draw.ellipse(surface, glow_color, top_rect, 2)
 
-    # Inner pulsing energy ring
     shrink = int(round(4 + pulse * 3))
     inner = top_rect.inflate(-shrink * 2, -max(2, shrink))
     if inner.w > 8 and inner.h > 4:
@@ -82,15 +77,15 @@ class MainMenu:
         self.selected_index = 0
         self.timer = 0.0
         self._backdrop = _build_menu_backdrop(assets)
+        self.showcase_char = settings.DEFAULT_CHARACTER
 
-        # Balanced showcase animators: 5x Hero (80x80) vs 3x Jaredian General (96x96)
-        self.hero_anim = assets.create_hero_showcase_animator()
+        # Balanced showcase animators: 4x Playable Hero (96x96) vs 2x Jaredian General (96x96)
+        self.hero_anim = assets.create_showcase_animator(self.showcase_char)
         self.hero_anim.set_state("idle")
         self.boss_anim = assets.create_animator("general_p1")
         self.boss_anim.set_state("idle")
         self.boss_anim.set_facing(-1)
 
-        # Pre-computed button rects for keyboard & mouse hit-testing
         cx = settings.SCREEN_WIDTH // 2
         self._button_rects: list[pygame.Rect] = []
         btn_w, btn_h = 288, 56
@@ -100,6 +95,12 @@ class MainMenu:
             r = pygame.Rect(0, 0, btn_w, btn_h)
             r.center = (cx, start_y + idx * gap)
             self._button_rects.append(r)
+
+    def set_character(self, char_id: str) -> None:
+        if char_id in settings.CHARACTER_CONFIGS and char_id != self.showcase_char:
+            self.showcase_char = char_id
+            self.hero_anim = self.assets.create_showcase_animator(char_id)
+            self.hero_anim.set_state("idle")
 
     def handle_event(self, event: pygame.event.Event) -> str | None:
         if event.type == pygame.KEYDOWN:
@@ -154,7 +155,6 @@ class MainMenu:
             corner_accents=True,
             accent_color=settings.COLOR_AMBER,
         )
-        # Inner top/bottom emblem accent bars
         pygame.draw.rect(surface, settings.COLOR_CRIMSON, (banner_rect.x + 24, banner_rect.y + 10, banner_rect.w - 48, 3))
         pygame.draw.rect(surface, settings.COLOR_CYAN, (banner_rect.x + 24, banner_rect.bottom - 38, banner_rect.w - 48, 2))
 
@@ -166,21 +166,21 @@ class MainMenu:
         surface.blit(title_crim, title_crim.get_rect(center=(cx + 3, banner_rect.y + 50)))
         surface.blit(title_main, title_main.get_rect(center=(cx, banner_rect.y + 47)))
 
-        # Clean recessed subtitle bar
         sub_bar = pygame.Rect(banner_rect.x + 44, banner_rect.bottom - 32, banner_rect.w - 88, 22)
         pygame.draw.rect(surface, (14, 18, 30), sub_bar)
         subtitle = self.assets.fonts["small"].render(
-            "2D TOP-DOWN DUNGEON SHOOTER  //  OVERTHROW THE JAREDIAN GENERAL",
+            "2D TOP-DOWN DUNGEON SHOOTER  //  HAROLD · MJ · BAI VS JAREDIANS",
             True,
             settings.COLOR_AMBER,
         )
         surface.blit(subtitle, subtitle.get_rect(center=sub_bar.center))
 
-        # 2. Hero Defender (Left) & Jaredian General (Right) on glowing circular floor pedestals
+        # 2. Active Vessel (Left) & Jaredian General (Right) on glowing pedestals
         hero_pos = (166, 422)
         boss_pos = (794, 422)
+        char_cfg = settings.CHARACTER_CONFIGS[self.showcase_char]
 
-        _draw_pedestal(surface, (hero_pos[0], hero_pos[1] - 4), 58, 18, settings.COLOR_CYAN, pulse)
+        _draw_pedestal(surface, (hero_pos[0], hero_pos[1] - 4), 60, 18, char_cfg["accent"], pulse)
         _draw_pedestal(surface, (boss_pos[0], boss_pos[1] - 4), 66, 20, settings.COLOR_CRIMSON, 1.0 - pulse)
 
         hero_img = self.hero_anim.get_image()
@@ -190,13 +190,12 @@ class MainMenu:
         surface.blit(self.assets.shadows["large"], self.assets.shadows["large"].get_rect(center=(boss_pos[0], boss_pos[1] - 2)))
         surface.blit(boss_img, boss_img.get_rect(midbottom=(boss_pos[0], boss_pos[1] + 2)))
 
-        # Pedestal nameplates
-        h_lbl = self.assets.fonts["small"].render("HERO DEFENDER", True, settings.COLOR_CYAN)
+        h_lbl = self.assets.fonts["small"].render(f"VESSEL: {char_cfg['name']}", True, char_cfg["accent"])
         b_lbl = self.assets.fonts["small"].render("JAREDIAN GENERAL", True, settings.COLOR_CRIMSON)
         surface.blit(h_lbl, h_lbl.get_rect(center=(hero_pos[0], hero_pos[1] + 28)))
         surface.blit(b_lbl, b_lbl.get_rect(center=(boss_pos[0], boss_pos[1] + 28)))
 
-        # 3. Chunky Beveled Arcade Buttons
+        # 3. Chunky Beveled Arcade Buttons (Start / Level Select / Quit)
         for idx, (label, _) in enumerate(self.OPTIONS):
             draw_arcade_button(
                 surface,
@@ -209,7 +208,7 @@ class MainMenu:
             )
 
         # 4. Clean Beveled Bottom Control Bar
-        bar_rect = pygame.Rect(40, settings.SCREEN_HEIGHT - 46, settings.SCREEN_WIDTH - 80, 32)
+        bar_rect = pygame.Rect(30, settings.SCREEN_HEIGHT - 46, settings.SCREEN_WIDTH - 60, 32)
         draw_beveled_panel(
             surface,
             bar_rect,
@@ -220,7 +219,7 @@ class MainMenu:
         )
         mute_tag = "SFX: MUTED [M]" if self.assets.muted else "SFX: ON [M]"
         footer = self.assets.fonts["small"].render(
-            f"Arrows / WASD / Mouse: Navigate   |   Enter / Click: Select   |   Esc: Quit   |   {mute_tag}",
+            f"Arrows/WASD: Navigate  |  Enter/Click: Select  |  [F11] Fullscreen  |  {mute_tag}",
             True,
             settings.COLOR_TEXT_DIM,
         )
@@ -228,7 +227,7 @@ class MainMenu:
 
 
 class LevelSelect:
-    """Beveled tactical Level Select enforcing the canonical Lock Rule."""
+    """Beveled tactical Level Select enforcing the canonical Lock Rule + Lobby Vessel swap."""
 
     TOTAL_SLOTS = 6  # 0..4 = Levels 1..5, 5 = Final Boss
 
@@ -242,7 +241,6 @@ class LevelSelect:
         self.shake_timer = 0.0
         self._backdrop = _build_menu_backdrop(assets)
 
-        # Pre-compute card rects + clickable Back button rect
         cx = settings.SCREEN_WIDTH // 2
         card_w, card_h = 264, 126
         gap_x, gap_y = 26, 24
@@ -264,8 +262,10 @@ class LevelSelect:
         boss_rect.midtop = (cx, 114 + (card_h + gap_y) * 2 + 12)
         self._card_rects.append(boss_rect)
 
-        self._back_rect = pygame.Rect(28, 24, 122, 36)
+        self._back_rect = pygame.Rect(28, 24, 130, 36)
         self._back_hovered = False
+        self._lobby_rect = pygame.Rect(settings.SCREEN_WIDTH - 216, 24, 188, 36)
+        self._lobby_hovered = False
 
     def reset_feedback(self) -> None:
         self.toast_message = ""
@@ -273,6 +273,7 @@ class LevelSelect:
         self.shake_slot = -1
         self.shake_timer = 0.0
         self._back_hovered = False
+        self._lobby_hovered = False
 
     def _activate_slot(self, slot: int, progression) -> tuple[str, int | None] | None:
         if slot < 5:
@@ -290,11 +291,14 @@ class LevelSelect:
         return None
 
     def handle_event(self, event: pygame.event.Event, progression) -> tuple[str, int | None] | None:
-        """Return ('play_level', n), ('play_boss', None), ('back', None), or None."""
+        """Return ('play_level', n), ('play_boss', None), ('lobby', None), ('back', None), or None."""
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 self.assets.play_sfx("ui_select")
                 return ("back", None)
+            if event.key == pygame.K_l:
+                self.assets.play_sfx("ui_select")
+                return ("lobby", None)
 
             prev = self.selected_index
             if event.key in (pygame.K_RIGHT, pygame.K_d):
@@ -325,6 +329,7 @@ class LevelSelect:
 
         elif event.type == pygame.MOUSEMOTION:
             self._back_hovered = self._back_rect.collidepoint(event.pos)
+            self._lobby_hovered = self._lobby_rect.collidepoint(event.pos)
             for idx, rect in enumerate(self._card_rects):
                 if rect.collidepoint(event.pos):
                     if self.selected_index != idx:
@@ -336,6 +341,9 @@ class LevelSelect:
             if self._back_rect.collidepoint(event.pos):
                 self.assets.play_sfx("ui_select")
                 return ("back", None)
+            if self._lobby_rect.collidepoint(event.pos):
+                self.assets.play_sfx("ui_select")
+                return ("lobby", None)
             for idx, rect in enumerate(self._card_rects):
                 if rect.collidepoint(event.pos):
                     self.selected_index = idx
@@ -360,9 +368,10 @@ class LevelSelect:
             if self.shake_timer == 0.0:
                 self.shake_slot = -1
 
-    def draw(self, surface: pygame.Surface, progression) -> None:
+    def draw(self, surface: pygame.Surface, progression, selected_char: str = settings.DEFAULT_CHARACTER) -> None:
         surface.blit(self._backdrop, (0, 0))
         cx = settings.SCREEN_WIDTH // 2
+        char_cfg = settings.CHARACTER_CONFIGS.get(selected_char, settings.CHARACTER_CONFIGS[settings.DEFAULT_CHARACTER])
 
         # Clickable beveled Back button (top-left)
         draw_beveled_panel(
@@ -376,7 +385,19 @@ class LevelSelect:
         back_lbl = self.assets.fonts["small"].render("< [ESC] BACK", True, settings.COLOR_WHITE if self._back_hovered else settings.COLOR_TEXT_DIM)
         surface.blit(back_lbl, back_lbl.get_rect(center=self._back_rect.center))
 
-        # Top header banner
+        # Clickable beveled Lobby / Change Vessel button (top-right)
+        draw_beveled_panel(
+            surface,
+            self._lobby_rect,
+            fill_color=(36, 48, 76) if self._lobby_hovered else settings.COLOR_CARD_UNLOCKED,
+            border_color=char_cfg["accent"] if self._lobby_hovered else settings.COLOR_WALL_TOP,
+            highlight_color=settings.COLOR_BEVEL_LIGHT,
+            shadow_color=(18, 22, 36),
+        )
+        lob_lbl = self.assets.fonts["small"].render(f"[L] CHANGE VESSEL", True, char_cfg["accent"] if self._lobby_hovered else settings.COLOR_WHITE)
+        surface.blit(lob_lbl, lob_lbl.get_rect(center=self._lobby_rect.center))
+
+        # Top header banner showing active vessel
         header_rect = pygame.Rect(0, 0, 440, 68)
         header_rect.center = (cx, 54)
         draw_beveled_panel(
@@ -387,14 +408,14 @@ class LevelSelect:
             highlight_color=(82, 128, 178),
             shadow_color=(12, 15, 26),
             corner_accents=True,
-            accent_color=settings.COLOR_CYAN,
+            accent_color=char_cfg["accent"],
         )
         heading = self.assets.fonts["heading"].render("TACTICAL SECTOR SELECT", True, settings.COLOR_CYAN)
         surface.blit(heading, heading.get_rect(center=(cx, header_rect.y + 24)))
         sub = self.assets.fonts["small"].render(
-            "Clear each chamber's Exit Portal to unlock the next sector.",
+            f"DEPLOYING AS: {char_cfg['name']}  ({char_cfg['weapons_label']})",
             True,
-            settings.COLOR_TEXT_DIM,
+            char_cfg["accent"],
         )
         surface.blit(sub, sub.get_rect(center=(cx, header_rect.y + 50)))
 
@@ -443,7 +464,7 @@ class LevelSelect:
             shadow_color=(10, 12, 20),
         )
         footer = self.assets.fonts["small"].render(
-            "Arrows / WASD / Mouse: Select Sector   |   Enter / Click: Deploy   |   Esc: Main Menu",
+            "Arrows/WASD: Select  |  Enter/Click: Deploy  |  [L] Sanctuary Lobby  |  Esc: Main Menu",
             True,
             settings.COLOR_TEXT_DIM,
         )
@@ -489,7 +510,6 @@ class LevelSelect:
             accent_color=settings.COLOR_CYAN,
         )
 
-        # Top header strip: SECTOR 0X
         strip = pygame.Rect(rect.x + 4, rect.y + 4, rect.w - 8, 30)
         pygame.draw.rect(surface, strip_fill, strip)
         pygame.draw.line(surface, settings.COLOR_OUTLINE, (strip.left, strip.bottom), (strip.right, strip.bottom), 2)
@@ -497,11 +517,9 @@ class LevelSelect:
         sec_txt = self.assets.fonts["small"].render(f"SECTOR 0{level_num}", True, sector_col)
         surface.blit(sec_txt, (strip.x + 10, strip.y + 8))
 
-        # Chamber Name
         name_txt = self.assets.fonts["menu"].render(cfg["name"], True, title_col)
         surface.blit(name_txt, (rect.x + 14, rect.y + 44))
 
-        # Compact mechanic pill tag (AUTO-AIM, COVER, PATROLS, TRAPS, GAUNTLET)
         tag_label = cfg.get("mechanic_tag", f"LV {level_num}")
         pill_surf = self.assets.fonts["small"].render(tag_label, True, settings.COLOR_CYAN if unlocked else settings.COLOR_TEXT_LOCKED)
         pill_rect = pygame.Rect(rect.x + 14, rect.bottom - 34, pill_surf.get_width() + 16, 22)
@@ -509,13 +527,12 @@ class LevelSelect:
         pygame.draw.rect(surface, settings.COLOR_HERO if unlocked else (82, 86, 98), pill_rect, 1)
         surface.blit(pill_surf, pill_surf.get_rect(center=pill_rect.center))
 
-        # Right status indicator / icon
         if not unlocked:
-            surface.blit(self.assets.tiles["lock_icon"], (rect.right - 40, rect.y + 4))
+            surface.blit(self.assets.tiles["lock_icon"], (rect.right - 34, rect.y + 7))
             st = self.assets.fonts["small"].render("LOCKED", True, settings.COLOR_TEXT_LOCKED)
             surface.blit(st, st.get_rect(midright=(rect.right - 14, rect.bottom - 23)))
         elif cleared:
-            surface.blit(self.assets.tiles["clear_badge"], (rect.right - 40, rect.y + 4))
+            surface.blit(self.assets.tiles["clear_badge"], (rect.right - 34, rect.y + 7))
             st = self.assets.fonts["small"].render("CLEAR", True, settings.COLOR_AMBER)
             surface.blit(st, st.get_rect(midright=(rect.right - 14, rect.bottom - 23)))
         else:
@@ -562,7 +579,6 @@ class LevelSelect:
             accent_color=settings.COLOR_AMBER if boss_unlocked else (92, 96, 110),
         )
 
-        # Command header accent line
         stripe_col = settings.COLOR_CRIMSON if boss_unlocked else (70, 74, 86)
         pygame.draw.rect(surface, stripe_col, (rect.x + 14, rect.y + 10, rect.w - 28, 3))
 
@@ -581,7 +597,7 @@ class LevelSelect:
         surface.blit(sub, sub.get_rect(center=(rect.centerx, rect.bottom - 20)))
 
         if not boss_unlocked:
-            surface.blit(self.assets.tiles["lock_icon"], (rect.right - 46, rect.y + 18))
+            surface.blit(self.assets.tiles["lock_icon"], (rect.right - 40, rect.y + 20))
 
         if focused:
             draw_corner_brackets(surface, rect, settings.COLOR_AMBER, length=12, thickness=2, pad=4 + pulse)

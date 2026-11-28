@@ -323,10 +323,10 @@ class PauseScreen(_OverlayMenu):
         super().draw(surface)
         mute_label = "[M] SFX: MUTED" if self.assets.muted else "[M] SFX: ON"
         mute_col = settings.COLOR_AMBER if self.assets.muted else settings.COLOR_LIME
-        mute_surf = self.assets.fonts["small"].render(mute_label, True, mute_col)
+        hint_surf = self.assets.fonts["small"].render(f"{mute_label}   |   [F11] FULLSCREEN", True, mute_col)
         surface.blit(
-            mute_surf,
-            mute_surf.get_rect(center=(self._panel_rect.centerx, self._panel_rect.bottom - 20)),
+            hint_surf,
+            hint_surf.get_rect(center=(self._panel_rect.centerx, self._panel_rect.bottom - 20)),
         )
 
 

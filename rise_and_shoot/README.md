@@ -3,7 +3,7 @@
 **Genre:** 2D Top-Down Dungeon Shooter (*Soul Knight*-inspired)  
 **Tech Stack:** Python 3 + `pygame` (standard library only at runtime)
 
-Fight through five invaded chambers as a lone defender, blasting waves of humanoid Jaredians with keyboard auto-aiming firepower to unlock and overthrow the **Jaredian General**.
+Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of three unique defenders (**Harold**, **MJ**, or **Bai**), step through the Sector Portal, and battle waves of humanoid Jaredians across five chambers to unlock and overthrow the **Jaredian General**.
 
 ---
 
@@ -19,21 +19,36 @@ Fight through five invaded chambers as a lone defender, blasting waves of humano
    python main.py
    ```
 
-*(Offline asset regeneration is optional because all `.png` sprite sheets are pre-baked in `assets/`. To regenerate art and the 4x contact sheet preview, run `python tools/generate_assets.py`.)*
+*(Offline asset & audio bakers live in `tools/generate_assets.py` and `tools/import_sfx.py` and are never imported at runtime.)*
 
 ---
 
 ## Controls
 
-| Action | Keys |
+| Action | Keys / Input |
 | :--- | :--- |
 | Move (8-way) | `WASD` or `Arrow Keys` |
-| Auto-Aim Fire Blaster | `Space` (hold or tap) |
-| Manual Aim Fire (Optional) | Left Mouse Click |
-| Menu Navigation | `Arrow Keys` / `WASD` (or Mouse Hover) |
-| Confirm / Select | `Enter` (or Left Click) |
+| Auto-Aim Fire / Melee Swing | `Space` (hold or tap) |
+| Manual Aim Fire / Melee Swing | Left Mouse Click |
+| Switch Weapon (Slot 1 / Slot 2) | `Q`, Right Mouse Click, or Mouse Wheel |
+| Activate Signature Ability | `E` or `Left Shift` |
+| Possess Vessel (in Sanctuary Lobby) | `E`, `Enter`, or Left Click near Vessel |
+| Eject Back to Ghost (in Lobby) | `G` |
+| Return to Lobby (from Level Select) | `L` or click `[L] CHANGE VESSEL` |
+| Toggle Fullscreen (3:2 Letterboxed) | `F11` or `Alt+Enter` (window is also resizable) |
+| Menu Navigation & Confirm | `Arrow Keys` / `WASD` + `Enter` (or Mouse) |
 | Pause / Resume / Back | `Esc` |
 | Toggle Sound Mute | `M` |
+
+---
+
+## Playable Roster (Sanctuary Lobby Vessels)
+
+| Character | Eye Glow | Slot 1 Weapon | Slot 2 Weapon | Signature Ability (`E` / `Shift`) |
+| :--- | :--- | :--- | :--- | :--- |
+| **Harold** | Amber-Gold | **Pistol** — crisp, zero-spread sidearm (`0.22s`, `1` dmg) | **AK-47** — high-rate automatic rifle (`0.11s`, `1` dmg, `±7°` spread) | **NPA Call** (`12s` CD, `9s`) — summons **3 Red-Bandana Soldiers** carrying randomized weapons (`Pistol`, `AK-47`, or `Scatter Shotgun`) |
+| **MJ** | Ice-Cyan | **Vandal** — high-impact precision rifle (`0.24s`, `2` dmg) | **Karambit** — wide cyan melee slash (`0.26s`, `2` dmg) that **destroys incoming enemy bullets** | **Jett** (`11s` CD, `7.5s`) — summons **Jett**, who wind-dashes across the arena firing bursts of piercing cyan **Blade Storm kunai** (`2` dmg each) |
+| **Bai** | Fiery-Orange | **Bisaya Gun (M16)** — tight 3-round burst assault rifle (`0.42s` cycle, `3x1` dmg) | **Hands Melee** — rapid knockback fist combo (`0.22s`, `2` dmg) that **deflects incoming enemy bullets** | **Kanlaon** (`13s` CD, `7.5s`) — summons an erupting **Mt. Kanlaon** volcano that rains flaming AoE meteors (`3` dmg, player-safe) |
 
 ---
 
@@ -41,7 +56,7 @@ Fight through five invaded chambers as a lone defender, blasting waves of humano
 
 All five chambers run through a single reusable `Level` engine (`level.py`) driven by `LEVEL_CONFIGS` in `settings.py`. Clearing a level's Exit Portal unlocks the next level in `Level Select`:
 
-1. **Level 1 — Outpost Entry:** Open arena introducing movement, *Soul Knight*-style nearest-enemy auto-aim, and melee Jaredian Scouts.
+1. **Level 1 — Outpost Entry:** Open arena introducing movement, auto-aim / manual aim, weapon switching, abilities, and melee Jaredian Scouts.
 2. **Level 2 — Barricade Hall:** Introduces solid cover crates that block projectiles and ranged Jaredian Troopers.
 3. **Level 3 — Patrol Corridor:** Adds patrolling Jaredian Guards with proximity aggro inside structured lanes.
 4. **Level 4 — Hazard Vault:** Introduces `dt`-timed floor spike traps (`Safe -> Amber Telegraph -> Active`).
@@ -52,5 +67,4 @@ All five chambers run through a single reusable `Level` engine (`level.py`) driv
 
 ## Asset Credits
 
-All sprite sheets, dungeon tiles, and VFX are original team pixel art baked via `tools/generate_assets.py`. See `assets/CREDITS.txt` for the complete asset register.
-
+All sprite sheets, weapon sprites, summons, dungeon/lobby tilesets, and VFX are original team pixel art baked via `tools/generate_assets.py`. All 25 SFX are imported and trimmed into `assets/sfx/` via `tools/import_sfx.py`. See `assets/CREDITS.txt` for the complete asset register.

@@ -1,11 +1,11 @@
 """
 Offline SFX Import & Trim Utility for Rise and Shoot.
 
-Reads the 12 selected source WAV files from the sibling `../RPG_Pixel_SFX` folder
-(STRICTLY READ-ONLY — never modifies or deletes source files), trims dead
-trailing silence with a smooth fade-out, converts 96kHz 24-bit PCM to crisp
-44.1kHz 16-bit stereo PCM for universal pygame.mixer compatibility and a
-lightweight submission ZIP, and writes the 12 canonical WAVs into `assets/sfx/`.
+Reads the 25 selected source WAV files (12 core + 13 expanded character, weapon,
+and ability cues) from the sibling `../RPG_Pixel_SFX` folder (STRICTLY READ-ONLY),
+trims dead trailing silence with a smooth fade-out, converts 96kHz 24-bit PCM to
+crisp 44.1kHz 16-bit stereo PCM for universal pygame.mixer compatibility, and
+writes the canonical WAVs into `assets/sfx/`.
 
 STRICT RULE: Offline development tool ONLY. NEVER imported by runtime game code.
 """
@@ -18,6 +18,7 @@ TARGET_RATE = 44100
 
 # Canonical slot -> exact source filename inside ../RPG_Pixel_SFX
 SFX_SELECTION = {
+    # Core 12 SFX
     "ui_move.wav": "UIClick_INTERFACE-Metallic Click_HY_PC-001.wav",
     "ui_select.wav": "UIClick_INTERFACE-Positive Click_HY_PC-001.wav",
     "ui_locked.wav": "UIMisc_INTERFACE-Lock_HY_PC-001.wav",
@@ -30,6 +31,20 @@ SFX_SELECTION = {
     "boss_phase.wav": "MAGSpel_CAST-Strong Energy_HY_PC-001.wav",
     "victory.wav": "DSGNSynth_BUFF-Mecha Level Up_HY_PC-001.wav",
     "game_over.wav": "DSGNImpt_EXPLOSION-Forced Shutdown_HY_PC-001.wav",
+    # Expanded 13 SFX (Lobby Possession, Weapons, Melee Deflect & Abilities)
+    "possess_ignite.wav": "MAGSpel_CAST-Aura Rise_HY_PC-001.wav",
+    "weapon_switch.wav": "DSGNTonl_USABLE-Mecha Upgrade Equip_HY_PC-001.wav",
+    "shoot_pistol.wav": "DSGNMisc_HIT-Mecha Laser Pistol_HY_PC-001.wav",
+    "shoot_ak47.wav": "DSGNMisc_HIT-Bitcrusher_HY_PC-001.wav",
+    "shoot_vandal.wav": "DSGNMisc_HIT-Mecha Armor Piercer_HY_PC-001.wav",
+    "shoot_m16.wav": "DSGNMisc_HIT-Zap Clap_HY_PC-001.wav",
+    "melee_karambit.wav": "DSGNMisc_MELEE-Sword Slash_HY_PC-001.wav",
+    "melee_hands.wav": "FGHTImpt_HIT-Strong Punch_HY_PC-001.wav",
+    "bullet_deflect.wav": "DSGNMisc_MELEE-Sword Deflect_HY_PC-001.wav",
+    "ability_npa.wav": "MAGSpel_CAST-Sharp Summon_HY_PC-001.wav",
+    "ability_jett.wav": "DSGNMisc_SKILL RELEASE-Flying Blades_HY_PC-001.wav",
+    "ability_kanlaon.wav": "DSGNImpt_EXPLOSION-Eruption_HY_PC-001.wav",
+    "meteor_impact.wav": "DSGNImpt_EXPLOSION-Pyro Burst_HY_PC-001.wav",
 }
 
 
@@ -70,7 +85,6 @@ def convert_and_trim_wav(src_path: str, dst_path: str, silence_threshold: int = 
         src_idx = min(end_frame - 1, int(i * ratio))
         base_off = src_idx * frame_bytes
 
-        # Smooth linear fade on final 20ms to guarantee zero click
         gain = 1.0
         if fade_len > 0 and i >= out_frames - fade_len:
             gain = (out_frames - 1 - i) / float(fade_len)
@@ -114,11 +128,10 @@ def main() -> None:
             raise FileNotFoundError(f"Missing source SFX: {src_path}")
         dur, size = convert_and_trim_wav(src_path, dst_path)
         total_bytes += size
-        print(f"{canonical:<18} <- {source_name:<56} {dur:.2f}s  {size / 1024:6.1f} KB")
+        print(f"{canonical:<20} <- {source_name:<56} {dur:.2f}s  {size / 1024:6.1f} KB")
 
     print(f"Total assets/sfx size: {total_bytes / 1024:.1f} KB ({total_bytes / (1024 * 1024):.2f} MB)")
 
 
 if __name__ == "__main__":
     main()
-
