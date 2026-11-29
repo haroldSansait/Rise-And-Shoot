@@ -54,7 +54,7 @@ Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of three uni
 
 ## Campaign Overview (5 Levels + Final Boss)
 
-All five chambers run through a single reusable `Level` engine (`level.py`) driven by `LEVEL_CONFIGS` in `settings.py`. Clearing a level's Exit Portal unlocks the next level in `Level Select`:
+All five chambers run through a single reusable `Level` engine (`scenes/level.py`) driven by `LEVEL_CONFIGS` in `core/settings.py`. Clearing a level's Exit Portal unlocks the next level in `Level Select`:
 
 1. **Level 1 — Outpost Entry:** Open arena introducing movement, auto-aim / manual aim, weapon switching, abilities, and melee Jaredian Scouts.
 2. **Level 2 — Barricade Hall:** Introduces solid cover crates that block projectiles and ranged Jaredian Troopers.
@@ -62,6 +62,39 @@ All five chambers run through a single reusable `Level` engine (`level.py`) driv
 4. **Level 4 — Hazard Vault:** Introduces `dt`-timed floor spike traps (`Safe -> Amber Telegraph -> Active`).
 5. **Level 5 — Command Gate:** Multi-wave gauntlet combining cover, hazards, ranged enemies, and charging Jaredian Brutes. Clearing Level 5 unlocks the Final Boss.
 6. **Final Boss — Jaredian General:** 3-phase boss encounter in a symmetrical command chamber with a top `pygame.draw.rect` health bar, Phase 2 enraged palette shift, and Phase 3 combined attack patterns with white hit-flash feedback.
+
+---
+
+## Project Structure
+
+```text
+rise_and_shoot/
+├── main.py                    # Thin entry point, window/fullscreen loop, state router
+├── README.md                  # Setup, controls, roster, campaign & architecture summary
+├── core/
+│   ├── __init__.py
+│   ├── settings.py            # Constants, palettes, weapon/ability/enemy stats, LEVEL_CONFIGS, LOBBY_GRID
+│   ├── assets.py              # AssetManager, SpriteAnimator, root-relative SFX & sprite loader
+│   └── progression.py         # ProgressionState (canonical Level Lock Rule)
+├── entities/
+│   ├── __init__.py
+│   ├── player.py              # Player movement, collision, 2-slot weapons, auto-aim/mouse-aim, melee
+│   ├── enemies.py             # Enemy (Scout, Trooper, Guard, Brute) & JaredianGeneral
+│   ├── abilities.py           # AbilityManager (NPA Call, Jett, Kanlaon summons & meteors)
+│   └── world_objects.py       # Bullet, FloorTrap, ExitPortal, OneShotVFX
+├── scenes/
+│   ├── __init__.py
+│   ├── menu.py                # MainMenu & LevelSelect
+│   ├── lobby.py               # Interactive Ghost-possession Sanctuary Lobby
+│   ├── level.py               # Single reusable Level engine for Levels 1–5
+│   └── boss.py                # BossFight arena controller
+├── ui/
+│   ├── __init__.py
+│   ├── widgets.py             # Shared beveled panels, arcade buttons, HUD plates, crosshair
+│   └── screens.py             # PauseScreen, GameOverScreen, VictoryScreen
+├── assets/                    # Sprites, tiles, VFX, SFX, and CREDITS.txt
+└── tools/                     # Offline dev scripts only (never imported at runtime)
+```
 
 ---
 

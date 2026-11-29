@@ -1,0 +1,177 @@
+"""
+Shared 16-bit beveled arcade UI widgets and drawing helpers for Rise and Shoot.
+
+Contains corner brackets, beveled panels, HUD plates, arcade buttons, and the
+optional pixel crosshair. Zero per-frame Surface or Font allocations.
+"""
+
+import math
+import pygame
+
+from core import settings
+
+
+# ---------------------------------------------------------------------------
+# Reusable 16-Bit Beveled Arcade UI Drawing Primitives
+# ---------------------------------------------------------------------------
+def draw_corner_brackets(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    color: tuple[int, int, int],
+    length: int = 10,
+    thickness: int = 2,
+    pad: int = 4,
+) -> None:
+    """Draw crisp pixel-art [ ] corner brackets around a rect."""
+    l = rect.left - pad
+    r = rect.right + pad
+    t = rect.top - pad
+    b = rect.bottom + pad
+
+    # Top-left
+    pygame.draw.rect(surface, color, (l, t, length, thickness))
+    pygame.draw.rect(surface, color, (l, t, thickness, length))
+    # Top-right
+    pygame.draw.rect(surface, color, (r - length, t, length, thickness))
+    pygame.draw.rect(surface, color, (r - thickness, t, thickness, length))
+    # Bottom-left
+    pygame.draw.rect(surface, color, (l, b - thickness, length, thickness))
+    pygame.draw.rect(surface, color, (l, b - length, thickness, length))
+    # Bottom-right
+    pygame.draw.rect(surface, color, (r - length, b - thickness, length, thickness))
+    pygame.draw.rect(surface, color, (r - thickness, b - length, thickness, length))
+
+
+def draw_beveled_panel(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    fill_color: tuple[int, int, int],
+    border_color: tuple[int, int, int],
+    highlight_color: tuple[int, int, int],
+    shadow_color: tuple[int, int, int],
+    corner_accents: bool = False,
+    accent_color: tuple[int, int, int] | None = None,
+) -> None:
+    """Draw a chunky 16-bit arcade panel with 2px outer border, 2px top/left highlight, and 4px bottom ledge."""
+    # Outer 4px drop-shadow ledge beneath the panel
+    drop_rect = pygame.Rect(rect.x, rect.y + 4, rect.w, rect.h)
+    pygame.draw.rect(surface, settings.COLOR_BEVEL_SHADOW, drop_rect)
+
+    # Outer 2px dark silhouette border
+    pygame.draw.rect(surface, settings.COLOR_OUTLINE, rect.inflate(4, 4))
+
+    # Main interior fill
+    pygame.draw.rect(surface, fill_color, rect)
+
+    # Bottom 4px darker 3D ledge inside panel
+    pygame.draw.rect(surface, shadow_color, (rect.x, rect.bottom - 4, rect.w, 4))
+    # Right 2px inner shadow
+    pygame.draw.rect(surface, shadow_color, (rect.right - 2, rect.y, 2, rect.h))
+
+    # Top & left 2px bright inner bevel highlight
+    pygame.draw.rect(surface, highlight_color, (rect.x, rect.y, rect.w, 2))
+    pygame.draw.rect(surface, highlight_color, (rect.x, rect.y, 2, rect.h - 4))
+
+    # Crisp colored outer rim
+    pygame.draw.rect(surface, border_color, rect, 2)
+
+    if corner_accents:
+        acc = accent_color if accent_color is not None else border_color
+        # Chunky 4x4 pixel corner rivets/caps
+        for cx, cy in (
+            (rect.left + 3, rect.top + 3),
+            (rect.right - 7, rect.top + 3),
+            (rect.left + 3, rect.bottom - 9),
+            (rect.right - 7, rect.bottom - 9),
+        ):
+            pygame.draw.rect(surface, acc, (cx, cy, 4, 4))
+
+
+def draw_hud_plate(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    border_color: tuple[int, int, int] = settings.COLOR_WALL_TOP,
+) -> None:
+    """Draw a compact beveled metallic plate for the 64px top HUD bar."""
+    pygame.draw.rect(surface, settings.COLOR_OUTLINE, rect.inflate(4, 4))
+    pygame.draw.rect(surface, settings.COLOR_PLATE_BG, rect)
+    pygame.draw.rect(surface, settings.COLOR_BEVEL_SHADOW, (rect.x, rect.bottom - 3, rect.w, 3))
+    pygame.draw.rect(surface, settings.COLOR_WALL_TOP, (rect.x, rect.y, rect.w, 2))
+    pygame.draw.rect(surface, settings.COLOR_WALL_TOP, (rect.x, rect.y, 2, rect.h - 3))
+    pygame.draw.rect(surface, border_color, rect, 1)
+
+
+def draw_arcade_button(
+    surface: pygame.Surface,
+    rect: pygame.Rect,
+    label: str,
+    font: pygame.font.Font,
+    selected: bool,
+    timer: float = 0.0,
+    accent_color: tuple[int, int, int] = settings.COLOR_CYAN,
+    nudge: int = 6,
+) -> pygame.Rect:
+    """Draw a chunky beveled arcade button and return its visual rect (for hit-testing)."""
+    draw_rect = rect.move(nudge, 0) if selected else rect.copy()
+
+    if selected:
+        fill = (38, 52, 84)
+        border = accent_color
+        hi = (118, 178, 224)
+        sh = (20, 28, 48)
+        txt_col = settings.COLOR_WHITE
+    else:
+        fill = settings.COLOR_CARD_UNLOCKED
+        border = settings.COLOR_WALL_TOP
+        hi = settings.COLOR_BEVEL_LIGHT
+        sh = (26, 32, 48)
+        txt_col = settings.COLOR_TEXT_DIM
+
+    draw_beveled_panel(
+        surface,
+        draw_rect,
+        fill_color=fill,
+        border_color=border,
+        highlight_color=hi,
+        shadow_color=sh,
+        corner_accents=selected,
+        accent_color=accent_color,
+    )
+
+    txt = font.render(label, True, txt_col)
+    surface.blit(txt, txt.get_rect(center=(draw_rect.centerx, draw_rect.centery - 1)))
+
+    if selected:
+        pulse = int(round((math.sin(timer * 7.5) + 1.0) * 1.5))
+        draw_corner_brackets(surface, draw_rect, accent_color, length=10, thickness=2, pad=4 + pulse)
+        arrow_shift = int(math.sin(timer * 8.0) * 3)
+        arrow = font.render(">", True, accent_color)
+        surface.blit(arrow, arrow.get_rect(midright=(draw_rect.left - 14 + arrow_shift, draw_rect.centery - 1)))
+
+    return draw_rect
+
+
+# ---------------------------------------------------------------------------
+# Combat Aiming Reticle
+# ---------------------------------------------------------------------------
+def draw_pixel_crosshair(surface: pygame.Surface, pos: tuple[int, int]) -> None:
+    """Draw a crisp 16-bit cyan pixel crosshair for optional mouse aiming."""
+    mx, my = int(pos[0]), int(pos[1])
+    # Dark backing outline
+    for rx, ry, rw, rh in (
+        (mx - 10, my - 2, 7, 4),
+        (mx + 4, my - 2, 7, 4),
+        (mx - 2, my - 10, 4, 7),
+        (mx - 2, my + 4, 4, 7),
+    ):
+        pygame.draw.rect(surface, settings.COLOR_OUTLINE, (rx, ry, rw, rh))
+    # Bright cyan crosshair arms + white center pixel
+    for rx, ry, rw, rh in (
+        (mx - 9, my - 1, 5, 2),
+        (mx + 5, my - 1, 5, 2),
+        (mx - 1, my - 9, 2, 5),
+        (mx - 1, my + 5, 2, 5),
+    ):
+        pygame.draw.rect(surface, settings.COLOR_CYAN, (rx, ry, rw, rh))
+    pygame.draw.rect(surface, settings.COLOR_WHITE, (mx - 1, my - 1, 2, 2))
+

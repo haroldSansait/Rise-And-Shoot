@@ -94,8 +94,6 @@ PLAYER_SPEED = 240.0                 # px/s (diagonal normalized via math.hypot)
 PLAYER_MAX_LIVES = 5
 PLAYER_IFRAME_DURATION = 1.0         # Seconds of invulnerability after a hit
 PLAYER_BLINK_INTERVAL = 0.1          # Blink cadence during i-frames
-PLAYER_FIRE_COOLDOWN = 0.22          # Fallback fire cooldown
-PLAYER_BULLET_SPEED = 540.0          # Fallback bullet speed
 AUTO_AIM_RANGE = 420.0               # px lock-on range
 PLAYER_HITBOX_SIZE = (28, 30)        # Forgiving hitbox (~60% of 48x48 sprite)
 
@@ -518,3 +516,4 @@ BOSS_ARENA_GRID = [
     "#..................#",
     "####################",
 ]
+

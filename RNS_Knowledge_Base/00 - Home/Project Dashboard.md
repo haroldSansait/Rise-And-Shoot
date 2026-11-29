@@ -10,7 +10,7 @@ updated: 2026-11-28
 ## Quick Links
 | Area | Core Notes |
 | :--- | :--- |
-| **Status & Rules** | [[Current Project State]] · [[Mandatory Rules]] · [[AI Agents and Tools]] · [[Backup Procedures]] |
+| **Status & Rules** | [[Current Project State]] · [[Mandatory Rules]] · [[Clean Code and Architecture Standards]] · [[AI Agents and Tools]] · [[Backup Procedures]] |
 | **Architecture** | [[Script Architecture]] · [[Game Loop and State Machine]] · [[Data and Progression System]] |
 | **Game Design** | [[Combat Mechanics]] · [[Enemy Roster]] · [[Five-Level Campaign]] · [[Boss Fight Design]] · [[Difficulty and Progression Curve]] |
 | **Art & Audio** | [[Art Direction]] · [[Animation Standards]] · [[UI Design Standards]] · [[SFX Library]] · [[Visual References]] |

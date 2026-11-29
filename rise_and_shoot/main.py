@@ -1,6 +1,6 @@
 """
-Rise and Shoot — Entry Point, Resizable/Fullscreen Logical Scaling,
-ProgressionState, Soul Knight Sanctuary Lobby Routing, and Strict Main Loop.
+Rise and Shoot — Thin Entry Point, Resizable/Fullscreen Logical Scaling,
+and Top-Level State Router.
 
 Loop Order (Game Loop and State Machine.md):
     1. Clock & Delta Time (dt capped at 0.05s)
@@ -10,18 +10,28 @@ Loop Order (Game Loop and State Machine.md):
     5. Flip (pygame.display.flip())
 """
 
+import os
 import sys
 import pygame
 
-import settings
-from assets import AssetManager
-from boss import BossFight
-from level import Level
-from lobby import Lobby
-from menu import LevelSelect, MainMenu
-from screens import GameOverScreen, PauseScreen, VictoryScreen
+# Ensure project root is importable regardless of current working directory
+_PROJECT_ROOT = os.path.dirname(os.path.abspath(__file__))
+if _PROJECT_ROOT not in sys.path:
+    sys.path.insert(0, _PROJECT_ROOT)
+
+from core import settings
+from core.assets import AssetManager
+from core.progression import ProgressionState
+from scenes.boss import BossFight
+from scenes.level import Level
+from scenes.lobby import Lobby
+from scenes.menu import LevelSelect, MainMenu
+from ui.screens import GameOverScreen, PauseScreen, VictoryScreen
 
 
+# ---------------------------------------------------------------------------
+# Logical 960x640 Viewport & Letterbox Mapping Helpers
+# ---------------------------------------------------------------------------
 def compute_viewport(win_w: int, win_h: int) -> pygame.Rect:
     """Compute centered 3:2 viewport inside any window/monitor size for crisp letterboxing."""
     scale = min(win_w / float(settings.LOGICAL_W), win_h / float(settings.LOGICAL_H))
@@ -39,38 +49,9 @@ def window_to_logical(pos: tuple[int, int], viewport: pygame.Rect) -> tuple[int,
     return (lx, ly)
 
 
-class ProgressionState:
-    """Encapsulates the canonical Level Lock Rule in memory for the session."""
-
-    def __init__(self) -> None:
-        self.unlocked = [True, False, False, False, False]
-        self.cleared = [False, False, False, False, False]
-        self.boss_unlocked = False
-
-    def finish_level(self, n: int) -> None:
-        """Mark level n (1..5) cleared and unlock level n+1 (or Boss after Level 5)."""
-        if 1 <= n <= 5:
-            self.cleared[n - 1] = True
-            if n < 5:
-                self.unlocked[n] = True  # Index n corresponds to level n + 1
-            else:
-                self.boss_unlocked = True  # Boss unlocks strictly after Level 5
-
-    def can_select(self, n: int) -> bool:
-        """Return True if level n (1..5) is unlocked."""
-        return 1 <= n <= 5 and self.unlocked[n - 1]
-
-    def is_cleared(self, n: int) -> bool:
-        return 1 <= n <= 5 and self.cleared[n - 1]
-
-    def highest_unlocked_level(self) -> int:
-        """Return the highest unlocked level (1..5)."""
-        for idx in range(4, -1, -1):
-            if self.unlocked[idx]:
-                return idx + 1
-        return 1
-
-
+# ---------------------------------------------------------------------------
+# Main Application Loop & State Router
+# ---------------------------------------------------------------------------
 def main() -> None:
     pygame.init()
 
@@ -88,7 +69,7 @@ def main() -> None:
     assets = AssetManager()
     progression = ProgressionState()
 
-    # Screen instances
+    # Scene & Overlay instances
     main_menu = MainMenu(assets)
     lobby = Lobby(assets)
     level_select = LevelSelect(assets)

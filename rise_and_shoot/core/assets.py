@@ -4,7 +4,7 @@ generation, dt-driven SpriteAnimator, and safe pygame.mixer SFX manager.
 
 Golden Rules (Animation Standards.md & SFX Library.md):
 - Load all PNGs and WAVs ONCE at startup AFTER pygame.display.set_mode().
-- Always use os.path.join relative to __file__ and .convert_alpha().
+- Resolve ASSETS_DIR relative to PROJECT_ROOT using os.path.join (ZIP-safe).
 - Always scale pixel art using integer pygame.transform.scale() (NEVER smoothscale).
 - Pre-cache left/right flips and white hit-flash masks at load time.
 - Wrap pygame.mixer calls safely so machines without an audio device never crash.
@@ -13,12 +13,18 @@ Golden Rules (Animation Standards.md & SFX Library.md):
 import os
 import pygame
 
-import settings
+from core import settings
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-ASSETS_DIR = os.path.join(BASE_DIR, "assets")
+# ---------------------------------------------------------------------------
+# Root-Relative Asset Paths (Clean-Copy ZIP & Multi-CWD Safe)
+# ---------------------------------------------------------------------------
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ASSETS_DIR = os.path.join(PROJECT_ROOT, "assets")
 
 
+# ---------------------------------------------------------------------------
+# Surface Loading & Sprite Sheet Slicing Helpers
+# ---------------------------------------------------------------------------
 def load_image(subfolder: str, filename: str, alpha: bool = True) -> pygame.Surface:
     """Load an image relative to rise_and_shoot/assets/ and optimize its surface."""
     path = os.path.join(ASSETS_DIR, subfolder, filename)
@@ -71,10 +77,13 @@ def slice_row(
     return result
 
 
+# ---------------------------------------------------------------------------
+# Delta-Time Animation Controller
+# ---------------------------------------------------------------------------
 class SpriteAnimator:
     """dt-driven animation state machine sharing pre-cached frame lists."""
 
-    def __init__(self, animations: dict, default_state: str = "idle"):
+    def __init__(self, animations: dict, default_state: str = "idle") -> None:
         self.animations = animations
         self.state = default_state if default_state in animations else next(iter(animations))
         self.facing = "right"
@@ -119,6 +128,9 @@ class SpriteAnimator:
         return anim[self.facing][self.frame_index]
 
 
+# ---------------------------------------------------------------------------
+# Central Asset & Audio Registry (Loaded Once Before Main Loop)
+# ---------------------------------------------------------------------------
 class AssetManager:
     """Loads and caches every sprite sheet, weapon, summon, tileset, VFX, SFX, and font once."""
 
@@ -455,6 +467,3 @@ class AssetManager:
         key = char_id if char_id in self.showcase_anims else "harold"
         return SpriteAnimator(self.showcase_anims[key], default_state="idle")
 
-    def create_hero_showcase_animator(self) -> SpriteAnimator:
-        """Backward-compatible helper returning Harold's 4x showcase animator."""
-        return self.create_showcase_animator("harold")

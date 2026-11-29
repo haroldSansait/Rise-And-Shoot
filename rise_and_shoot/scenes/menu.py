@@ -1,5 +1,5 @@
 """
-MainMenu and LevelSelect screens for Rise and Shoot.
+MainMenu and LevelSelect scenes for Rise and Shoot.
 
 Beveled 16-bit arcade pixel-art UI with primary keyboard navigation
 (Arrow Keys / WASD + Enter + Esc) and additive mouse hover/left-click support.
@@ -9,10 +9,13 @@ Strictly enforces the canonical Level Lock Rule from Data and Progression System
 import math
 import pygame
 
-import settings
-from screens import draw_arcade_button, draw_beveled_panel, draw_corner_brackets
+from core import settings
+from ui.widgets import draw_arcade_button, draw_beveled_panel, draw_corner_brackets
 
 
+# ---------------------------------------------------------------------------
+# Menu Backdrop & Pedestal Helpers
+# ---------------------------------------------------------------------------
 def _build_menu_backdrop(assets) -> pygame.Surface:
     """Pre-bake tiled dungeon backdrop + subtle vignette + scanline grid depth ONCE."""
     w, h = settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT
@@ -63,6 +66,9 @@ def _draw_pedestal(
         pygame.draw.ellipse(surface, glow_color, inner, 1)
 
 
+# ---------------------------------------------------------------------------
+# Main Menu Scene
+# ---------------------------------------------------------------------------
 class MainMenu:
     """Beveled arcade title screen with Start, Level Select, and Quit options."""
 
@@ -226,6 +232,9 @@ class MainMenu:
         surface.blit(footer, footer.get_rect(center=bar_rect.center))
 
 
+# ---------------------------------------------------------------------------
+# Level Select Scene (Enforces Canonical Level Lock Rule)
+# ---------------------------------------------------------------------------
 class LevelSelect:
     """Beveled tactical Level Select enforcing the canonical Lock Rule + Lobby Vessel swap."""
 
@@ -394,7 +403,7 @@ class LevelSelect:
             highlight_color=settings.COLOR_BEVEL_LIGHT,
             shadow_color=(18, 22, 36),
         )
-        lob_lbl = self.assets.fonts["small"].render(f"[L] CHANGE VESSEL", True, char_cfg["accent"] if self._lobby_hovered else settings.COLOR_WHITE)
+        lob_lbl = self.assets.fonts["small"].render("[L] CHANGE VESSEL", True, char_cfg["accent"] if self._lobby_hovered else settings.COLOR_WHITE)
         surface.blit(lob_lbl, lob_lbl.get_rect(center=self._lobby_rect.center))
 
         # Top header banner showing active vessel
@@ -601,3 +610,4 @@ class LevelSelect:
 
         if focused:
             draw_corner_brackets(surface, rect, settings.COLOR_AMBER, length=12, thickness=2, pad=4 + pulse)
+

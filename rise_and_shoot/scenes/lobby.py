@@ -11,10 +11,13 @@ Level Select with their chosen character locked in.
 import math
 import pygame
 
-import settings
-from screens import draw_beveled_panel, draw_corner_brackets, draw_hud_plate
+from core import settings
+from ui.widgets import draw_beveled_panel, draw_corner_brackets, draw_hud_plate
 
 
+# ---------------------------------------------------------------------------
+# Dormant Sanctuary Vessel Pedestal Actor
+# ---------------------------------------------------------------------------
 class LobbyVessel:
     """Stationary character body standing on a sanctuary pedestal awaiting possession."""
 
@@ -68,6 +71,9 @@ class LobbyVessel:
         surface.blit(lbl, lbl.get_rect(center=(self.rect.centerx, self.rect.bottom + 16)))
 
 
+# ---------------------------------------------------------------------------
+# Sanctuary Lobby Scene Controller
+# ---------------------------------------------------------------------------
 class Lobby:
     """Interactive Soul Knight Sanctuary Lobby with Ghost possession & Sector Portal."""
 
@@ -223,6 +229,9 @@ class Lobby:
         self.toast_text = text
         self.toast_timer = duration
 
+    # -----------------------------------------------------------------------
+    # Events & Simulation Update
+    # -----------------------------------------------------------------------
     def handle_event(self, event: pygame.event.Event) -> tuple[str, str | None] | None:
         """Process one-time Lobby interactions. Returns ('back', None) or None."""
         if event.type == pygame.KEYDOWN:
@@ -401,6 +410,9 @@ class Lobby:
 
         return None
 
+    # -----------------------------------------------------------------------
+    # Rendering (Sanctuary Floor, Pedestals, Portal, Actors, Inspection Card & HUD)
+    # -----------------------------------------------------------------------
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill(settings.COLOR_OUTLINE)
         ts = settings.TILE_SIZE

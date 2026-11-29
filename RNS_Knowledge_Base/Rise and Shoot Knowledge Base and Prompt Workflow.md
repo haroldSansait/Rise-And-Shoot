@@ -18,7 +18,7 @@ updated: 2026-11-28
 ---
 
 ## 2. Architecture & System Map
-- [[Script Architecture]] — Required multi-file module split (`main.py`, `settings.py`, `menu.py`, `level.py`, `boss.py`, `screens.py`)
+- [[Script Architecture]] — Clean package layout (`core/`, `entities/`, `scenes/`, `ui/`, and thin `main.py`) with strict one-way imports
 - [[Game Loop and State Machine]] — `Events -> Update(dt) -> Draw -> Flip`, keyboard-first navigation, overlay screens
 - [[Data and Progression System]] — `unlocked` array, `boss_unlocked` flag, data-driven `LEVEL_CONFIGS`
 
@@ -49,6 +49,7 @@ updated: 2026-11-28
 
 ## 5. Governance, QA & History Map
 - [[Mandatory Rules]] — Non-negotiable technical, academic, and workflow guardrails
+- [[Clean Code and Architecture Standards]] — Package boundaries, anti-spaghetti rules, one-way imports, and Pygame hygiene
 - [[AI Agents and Tools]] — Exact prompting & safety protocol for Neon in Antigravity IDE
 - [[Backup Procedures]] — Pre-edit snapshots, PowerShell Git discipline, clean-copy ZIP test
 - [[Testing and Code Analysis Checklist]] — Instructor 6-point code audit + peer playtest checklist
@@ -63,14 +64,16 @@ updated: 2026-11-28
 ### Template A — Feature Implementation Prompt
 ```text
 Read RNS_Knowledge_Base/04 - Development/Mandatory Rules.md,
+RNS_Knowledge_Base/04 - Development/Clean Code and Architecture Standards.md,
 RNS_Knowledge_Base/01 - Architecture/Script Architecture.md, and
 RNS_Knowledge_Base/02 - Game Design/<TARGET_DOC>.md before editing.
 
 Task: Implement <FEATURE> in <TARGET_FILE>.
 Constraints:
-- Runtime imports MUST be strictly Python standard library (os, math, random) + pygame.
+- Runtime imports MUST be strictly Python standard library (os, math, random, sys) + pygame.
+- Obey one-way package imports (core -> ui / entities -> scenes -> main.py) with zero circular imports.
 - All movement, timers, and animations MUST use dt (delta time).
-- Do NOT duplicate level code across files; drive differences from settings.py data.
+- Do NOT duplicate level code across files; drive differences from core/settings.py data.
 - Load all images/sounds once before the main loop using os.path.join and .convert()/.convert_alpha().
 - Do NOT touch unrelated files or refactor working screens without explicit approval.
 - After finishing, summarize changed files and exact lines so I can review and update Implementation Logs.
