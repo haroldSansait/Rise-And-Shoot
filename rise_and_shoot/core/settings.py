@@ -53,6 +53,22 @@ COLOR_BOSS_TROUGH = (43, 29, 40)     # #2B1D28
 COLOR_BEVEL_LIGHT = (98, 114, 152)   # Inner top/left 2px bevel highlight
 COLOR_BEVEL_SHADOW = (14, 17, 26)    # Bottom 4px 3D ledge shadow
 COLOR_PLATE_BG = (26, 32, 48)        # Beveled HUD plate fill
+COLOR_HP_FILL = (232, 59, 85)        # #E83B55 Rich crimson HP bar fill
+COLOR_HP_HI = (255, 130, 148)        # HP bar top specular
+COLOR_SHIELD_FILL = (200, 210, 224)  # #C8D2E0 Metallic silver shield bar
+COLOR_SHIELD_HI = (240, 246, 255)    # #F0F6FF Silver top sheen
+COLOR_SHIELD_DARK = (125, 136, 153)  # #7D8899 Silver lower edge
+
+# ---------------------------------------------------------------------------
+# Background Music (BGM) Registry & Default Audio Multipliers
+# ---------------------------------------------------------------------------
+BGM_FILES = {
+    "menu": "8bit Bossa.mp3",
+    "level": "Battle in the winter.mp3",
+    "boss": "Orbital Colossus_0.mp3",
+}
+DEFAULT_MUSIC_VOLUME = 0.55
+DEFAULT_SFX_VOLUME = 0.80
 
 # ---------------------------------------------------------------------------
 # Canonical SFX Volumes (SFX Library.md + Expanded Arsenal & Abilities)
@@ -101,8 +117,11 @@ SFX_FILES = {
 # Player, Ghost & Combat Tuning
 # ---------------------------------------------------------------------------
 GHOST_SPEED = 275.0                  # px/s ethereal float speed in Lobby
-PLAYER_SPEED = 245.0                 # px/s (diagonal normalized via math.hypot)
-PLAYER_MAX_LIVES = 6                 # Fair survivability against buffed enemies & Boss
+PLAYER_SPEED = 245.0                 # Fallback px/s (each character overrides this)
+PLAYER_MAX_LIVES = 10                # Fallback max HP (each character overrides this)
+SHIELD_REGEN_DELAY = 4.0             # Seconds without taking damage before shield regenerates
+SHIELD_REGEN_RATE = 1.2              # Shield points regenerated per second
+MEDKIT_HEAL_AMOUNT = 2               # Crate medkit restores +2 HP
 PLAYER_IFRAME_DURATION = 1.0         # Seconds of invulnerability after a hit
 PLAYER_BLINK_INTERVAL = 0.1          # Blink cadence during i-frames
 AUTO_AIM_RANGE = 440.0               # px lock-on range
@@ -115,7 +134,7 @@ HINT_BANNER_DURATION = 3.5           # Seconds to display 1-line mechanic callou
 
 # Environmental Props Tuning
 CRATE_MAX_HP = 4
-CRATE_HEART_DROP_CHANCE = 0.20
+CRATE_HEART_DROP_CHANCE = 0.22
 BARREL_MAX_HP = 2
 BARREL_EXPLODE_RADIUS = 120.0
 BARREL_EXPLODE_DAMAGE = 8
@@ -124,13 +143,16 @@ BARREL_CHAIN_FUSE = 0.12
 DEFAULT_CHARACTER = "harold"
 
 # ---------------------------------------------------------------------------
-# Playable Character Roster (Harold, MJ, Bai, Dale)
+# Playable Character Roster (Harold, MJ, Bai, Dale) with Unique Stats
 # ---------------------------------------------------------------------------
 CHARACTER_CONFIGS = {
     "harold": {
         "name": "HAROLD",
-        "title": "Tactical Commander",
+        "title": "Balanced Tactician",
         "accent": (255, 202, 56),    # Amber-gold eyes
+        "max_hp": 10,
+        "max_shield": 5,
+        "speed": 230.0,
         "weapons": ["pistol", "ak47"],
         "weapons_label": "Pistol + AK-47",
         "ability": "npa_call",
@@ -140,8 +162,11 @@ CHARACTER_CONFIGS = {
     },
     "mj": {
         "name": "MJ",
-        "title": "Radiant Duelist",
+        "title": "Agile Duelist",
         "accent": (56, 242, 255),    # Ice-cyan eyes
+        "max_hp": 8,
+        "max_shield": 5,
+        "speed": 265.0,
         "weapons": ["vandal", "karambit"],
         "weapons_label": "Vandal + Karambit",
         "ability": "jett",
@@ -151,8 +176,11 @@ CHARACTER_CONFIGS = {
     },
     "bai": {
         "name": "BAI",
-        "title": "Volcanic Brawler",
+        "title": "Heavy Brawler",
         "accent": (255, 118, 42),    # Fiery-orange eyes
+        "max_hp": 12,
+        "max_shield": 6,
+        "speed": 215.0,
         "weapons": ["m16", "hands"],
         "weapons_label": "Bisaya Gun (M16) + Hands",
         "ability": "kanlaon",
@@ -162,8 +190,11 @@ CHARACTER_CONFIGS = {
     },
     "dale": {
         "name": "DALE",
-        "title": "Phantom Marksman",
+        "title": "Stealth Ops",
         "accent": (210, 118, 255),   # Neon-violet/white eyes
+        "max_hp": 8,
+        "max_shield": 4,
+        "speed": 255.0,
         "weapons": ["glock17", "sniper"],
         "weapons_label": "Glock 17 + Sniper Rifle",
         "ability": "dark_mode",
@@ -428,17 +459,28 @@ BOSS_STATS = {
     "p1_telegraph": 0.45,
     "p1_pistol_damage": 2,
     "p1_bullet_speed": 395.0,
-    # Phase 2: Battle Mech (Explosive Missiles + Spread Volleys)
+    # Phase 2: Battle Mech (Nerfed Shorter-Fuse Homing Missiles + Aerial Barrage + Minions)
     "p2_speed": 150.0,
-    "p2_cooldown": 1.30,
+    "p2_cooldown": 1.48,
     "p2_missile_damage": 2,
     "p2_missile_speed": 265.0,
+    "p2_missile_turn_rate": 1.35,
+    "p2_missile_life": 1.60,
     "p2_bullet_speed": 300.0,
     # Phase 3: Overdrive Mech (+35% move speed, +40% attack speed, escalating fire rate)
     "p3_speed": 202.0,
-    "p3_cooldown_base": 0.86,
-    "p3_cooldown_min": 0.48,
+    "p3_cooldown_base": 0.92,
+    "p3_cooldown_min": 0.52,
     "p3_bullet_speed": 345.0,
+    # Aerial Sky-Drop Missile Barrage (Phases 2 & 3)
+    "aerial_barrage_count_p2": 3,
+    "aerial_barrage_count_p3": 5,
+    "aerial_delay": 0.50,
+    "aerial_telegraph": 0.75,
+    "aerial_aoe_radius": 64.0,
+    "aerial_damage": 2,
+    # Boss Minion Reinforcements Cap
+    "boss_max_minions": 6,
     # Mech Dash
     "dash_speed": 415.0,
     "dash_telegraph": 0.60,
@@ -485,8 +527,8 @@ LEVEL_CONFIGS = {
             "##########################",
         ],
         "waves": [
-            [{"type": "scout", "count": 5}],
-            [{"type": "scout", "count": 3}, {"type": "trooper", "count": 2}],
+            [{"type": "scout", "count": 6}],
+            [{"type": "scout", "count": 7}],
         ],
         "trap_cycle": None,
     },
@@ -517,9 +559,9 @@ LEVEL_CONFIGS = {
             "############################",
         ],
         "waves": [
+            [{"type": "scout", "count": 3}, {"type": "trooper", "count": 3}],
+            [{"type": "scout", "count": 3}, {"type": "trooper", "count": 3}],
             [{"type": "scout", "count": 2}, {"type": "trooper", "count": 3}],
-            [{"type": "scout", "count": 3}, {"type": "trooper", "count": 2}],
-            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 2}],
         ],
         "trap_cycle": None,
     },
@@ -550,9 +592,9 @@ LEVEL_CONFIGS = {
             "##############################",
         ],
         "waves": [
-            [{"type": "guard", "count": 2}, {"type": "trooper", "count": 3}],
-            [{"type": "guard", "count": 3}, {"type": "trooper", "count": 2}, {"type": "scout", "count": 1}],
-            [{"type": "guard", "count": 3}, {"type": "trooper", "count": 2}],
+            [{"type": "trooper", "count": 4}, {"type": "guard", "count": 3}],
+            [{"type": "trooper", "count": 3}, {"type": "guard", "count": 4}],
+            [{"type": "trooper", "count": 4}, {"type": "guard", "count": 4}],
         ],
         "trap_cycle": None,
     },
@@ -585,9 +627,10 @@ LEVEL_CONFIGS = {
             "################################",
         ],
         "waves": [
-            [{"type": "trooper", "count": 3}, {"type": "guard", "count": 3}],
+            [{"type": "scout", "count": 3}, {"type": "trooper", "count": 2}, {"type": "guard", "count": 2}],
+            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 3}, {"type": "guard", "count": 2}],
             [{"type": "scout", "count": 2}, {"type": "trooper", "count": 2}, {"type": "guard", "count": 2}],
-            [{"type": "trooper", "count": 2}, {"type": "guard", "count": 3}, {"type": "brute", "count": 1}],
+            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 2}, {"type": "guard", "count": 2}],
         ],
         "trap_cycle": {"safe": 2.0, "telegraph": 0.6, "active": 1.2},
     },
@@ -620,10 +663,10 @@ LEVEL_CONFIGS = {
             "##################################",
         ],
         "waves": [
-            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 3}, {"type": "brute", "count": 1}],
-            [{"type": "guard", "count": 3}, {"type": "trooper", "count": 2}, {"type": "brute", "count": 1}],
-            [{"type": "scout", "count": 2}, {"type": "guard", "count": 2}, {"type": "brute", "count": 2}],
-            [{"type": "trooper", "count": 2}, {"type": "guard", "count": 2}, {"type": "brute", "count": 2}],
+            [{"type": "scout", "count": 3}, {"type": "trooper", "count": 3}, {"type": "brute", "count": 2}],
+            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 3}, {"type": "guard", "count": 2}, {"type": "brute", "count": 1}],
+            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 2}, {"type": "guard", "count": 2}, {"type": "brute", "count": 2}],
+            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 2}, {"type": "guard", "count": 2}, {"type": "brute", "count": 2}],
         ],
         "trap_cycle": {"safe": 2.2, "telegraph": 0.6, "active": 1.1},
     },

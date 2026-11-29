@@ -13,7 +13,7 @@ import random
 import pygame
 
 from core import settings
-from entities.world_objects import Bullet, OneShotVFX
+from entities.world_objects import AerialMissileStrike, Bullet, OneShotVFX
 
 
 # ---------------------------------------------------------------------------
@@ -364,6 +364,10 @@ class JaredianGeneral:
         self.groom_anim_timer = 0.0
         self.groom_just_triggered = False
 
+        # Outbound queues consumed by BossFight scene controller
+        self.pending_aerial_strikes: list[AerialMissileStrike] = []
+        self.pending_minion_spawns: list[tuple[str, float, float]] = []
+
         self.animator = assets.create_animator("jared_human", default_state="idle")
 
     @property
@@ -650,44 +654,61 @@ class JaredianGeneral:
             return
 
         self.animator.set_state("attack", force_reset=True)
+        max_minions = int(self.stats.get("boss_max_minions", 6))
+        active_minions = sum(1 for m in minions_out if m.alive and not m.dying) + len(self.pending_minion_spawns)
+
         if self.phase == 2:
-            step = self.pattern_toggle % 3
+            step = self.pattern_toggle % 4
             if step == 0:
-                # Twin Explosive Homing Missiles from shoulder pods!
-                self._fire_missiles(cx, cy, aim_angle, 2, bullets_out)
+                # Aerial Sky-Drop Missile Barrage (3 missiles straight UP -> random arena targets!)
+                self._launch_aerial_barrage(cx, cy, int(self.stats["aerial_barrage_count_p2"]), playfield)
                 self.assets.play_sfx("boss_missile")
             elif step == 1:
                 self._fire_spread(cx, cy, aim_angle, 5, 0.20, self.stats["p2_bullet_speed"], bullets_out)
                 self.assets.play_sfx("enemy_shoot")
-            else:
-                living_minions = sum(1 for m in minions_out if m.alive and not m.dying)
-                if living_minions == 0:
-                    for offset_x in (-104, 104):
-                        sx = max(playfield.left + 96.0, min(playfield.right - 96.0, cx + offset_x))
-                        minions_out.append(Enemy("scout", (sx, cy + 44.0), self.assets))
+            elif step == 2:
+                # Reinforcements: summon 2-3 Scouts & Troopers (capped at max_minions)
+                slots = max(0, max_minions - active_minions)
+                if slots > 0:
+                    want = min(slots, random.choice([2, 3]))
+                    self._queue_minion_reinforcements(want, ("scout", "trooper"), playfield)
                     self.assets.play_sfx("portal_open")
                 else:
-                    self._fire_missiles(cx, cy, aim_angle, 1, bullets_out)
-                    self.assets.play_sfx("boss_missile")
+                    self._fire_spread(cx, cy, aim_angle, 4, 0.22, self.stats["p2_bullet_speed"], bullets_out)
+                    self.assets.play_sfx("enemy_shoot")
+            else:
+                # Nerfed shorter-fuse homing missile (1 missile, reduced frequency)
+                self._fire_missiles(cx, cy, aim_angle, 1, bullets_out)
+                self.assets.play_sfx("boss_missile")
             self.pattern_toggle += 1
             self.attack_timer = self.stats["p2_cooldown"]
 
         else:
-            # Phase 3 Overdrive Mech: Escalating radial bursts + missile salvos + dash!
-            step = self.pattern_toggle % 4
+            # Phase 3 Overdrive Mech: Radial + Aerial Barrage (5) + 3-4 Minions + Nerfed Missiles + Dash
+            step = self.pattern_toggle % 5
             if step == 0:
                 self._fire_radial(cx, cy, 10, self.stats["p3_bullet_speed"], bullets_out)
                 self.assets.play_sfx("enemy_shoot")
                 self.radial_angle_offset += math.pi / 10.0
                 self.attack_timer = self._get_p3_cooldown()
             elif step == 1:
-                self._fire_missiles(cx, cy, aim_angle, 2, bullets_out)
+                self._launch_aerial_barrage(cx, cy, int(self.stats["aerial_barrage_count_p3"]), playfield)
                 self.assets.play_sfx("boss_missile")
                 self.attack_timer = self._get_p3_cooldown()
             elif step == 2:
-                self._fire_spread(cx, cy, aim_angle, 5, 0.18, self.stats["p3_bullet_speed"], bullets_out)
-                self.assets.play_sfx("enemy_shoot")
+                slots = max(0, max_minions - active_minions)
+                if slots > 0:
+                    want = min(slots, random.choice([3, 4]))
+                    self._queue_minion_reinforcements(want, ("scout", "trooper", "guard"), playfield)
+                    self.assets.play_sfx("portal_open")
+                else:
+                    self._fire_spread(cx, cy, aim_angle, 5, 0.18, self.stats["p3_bullet_speed"], bullets_out)
+                    self.assets.play_sfx("enemy_shoot")
                 self.attack_timer = self._get_p3_cooldown()
+            elif step == 3:
+                self._fire_missiles(cx, cy, aim_angle, 2, bullets_out)
+                self.assets.play_sfx("boss_missile")
+                self.attack_timer = self._get_p3_cooldown() * 1.15
             else:
                 dist = max(1.0, math.hypot(player.rect.centerx - cx, player.rect.centery - cy))
                 dx = (player.rect.centerx - cx) / dist
@@ -698,11 +719,45 @@ class JaredianGeneral:
                 self.telegraph_end = (cx + dx * 340.0, cy + dy * 340.0)
             self.pattern_toggle += 1
 
+    def _launch_aerial_barrage(self, cx: float, cy: float, count: int, playfield: pygame.Rect) -> None:
+        """Launch 3-5 missiles straight UP from shoulder pods to rain down on random walkable spots."""
+        inner = playfield.inflate(-settings.TILE_SIZE * 4, -settings.TILE_SIZE * 4)
+        dmg = int(self.stats["aerial_damage"]) + self._bonus_dmg()
+        rad = float(self.stats["aerial_aoe_radius"])
+        delay = float(self.stats["aerial_delay"])
+        tele = float(self.stats["aerial_telegraph"])
+        for i in range(count):
+            pod_ox = -30.0 if i % 2 == 0 else 30.0
+            tx = random.uniform(inner.left, inner.right)
+            ty = random.uniform(inner.top, inner.bottom)
+            self.pending_aerial_strikes.append(
+                AerialMissileStrike(
+                    (cx + pod_ox, cy - 26.0),
+                    (tx, ty),
+                    dmg,
+                    rad,
+                    delay + i * 0.08,
+                    tele,
+                    self.assets,
+                )
+            )
+
+    def _queue_minion_reinforcements(self, count: int, pool: tuple[str, ...], playfield: pygame.Rect) -> None:
+        """Queue Jaredian reinforcements at safe walkable arena coordinates (telegraphed in BossFight)."""
+        inner = playfield.inflate(-settings.TILE_SIZE * 4, -settings.TILE_SIZE * 4)
+        for i in range(count):
+            e_type = pool[i % len(pool)]
+            sx = random.uniform(inner.left, inner.right)
+            sy = random.uniform(inner.top, inner.bottom)
+            self.pending_minion_spawns.append((e_type, sx, sy))
+
     def _fire_missiles(
         self, cx: float, cy: float, aim_angle: float, count: int, bullets_out: list[Bullet]
     ) -> None:
-        spd = float(self.stats["p2_missile_speed"]) * (1.15 if self.phase >= 3 else 1.0)
+        spd = float(self.stats["p2_missile_speed"]) * (1.10 if self.phase >= 3 else 1.0)
         dmg = int(self.stats["p2_missile_damage"]) + self._bonus_dmg()
+        turn_rate = float(self.stats.get("p2_missile_turn_rate", 1.35))
+        max_life = float(self.stats.get("p2_missile_life", 1.60))
         offsets = [(-32.0, -22.0), (32.0, -22.0)] if count >= 2 else [(0.0, -24.0)]
         for idx, (ox, oy) in enumerate(offsets[:count]):
             spread = (-0.28 if idx == 0 else 0.28) if count >= 2 else 0.0
@@ -716,7 +771,9 @@ class JaredianGeneral:
                     kind="boss_missile",
                     rotate_to_vel=True,
                     homing=True,
-                    explosive_radius=68.0,
+                    homing_turn_rate=turn_rate,
+                    max_life=max_life,
+                    explosive_radius=64.0,
                 )
             )
 

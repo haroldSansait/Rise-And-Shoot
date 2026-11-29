@@ -19,6 +19,7 @@ from entities.abilities import AbilityManager
 from entities.enemies import Enemy, JaredianGeneral
 from entities.player import Player
 from entities.world_objects import (
+    AerialMissileStrike,
     Bullet,
     DestructibleCrate,
     ExplosiveBarrel,
@@ -27,7 +28,13 @@ from entities.world_objects import (
     MachineryProp,
     OneShotVFX,
 )
-from ui.widgets import draw_beveled_panel, draw_hud_plate, draw_pixel_crosshair
+from ui.widgets import (
+    draw_beveled_panel,
+    draw_hp_shield_bars,
+    draw_hud_plate,
+    draw_offscreen_indicators,
+    draw_pixel_crosshair,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -96,6 +103,8 @@ class BossFight:
         self.abilities = AbilityManager(assets)
         self.boss = JaredianGeneral((self.map_w / 2.0, settings.HUD_HEIGHT + ts * 3.8), assets)
         self.minions: list[Enemy] = []
+        self.pending_minion_spawns: list[list] = []  # [e_type, x, y, timer]
+        self.aerial_strikes: list[AerialMissileStrike] = []
         self.bullets: list[Bullet] = []
         self.vfx: list[OneShotVFX] = []
 
@@ -307,7 +316,7 @@ class BossFight:
         for p in self.pickups:
             p.update(dt)
             if p.alive and self.player.rect.colliderect(p.rect):
-                if self.player.heal(1):
+                if self.player.heal(settings.MEDKIT_HEAL_AMOUNT):
                     p.alive = False
                     if len(self.vfx) < settings.MAX_ACTIVE_VFX:
                         self.vfx.append(OneShotVFX(p.x, p.y, "deflect", self.assets))
@@ -363,6 +372,43 @@ class BossFight:
             self.callout_text = "JARED USED GROOM! (+HP / DMG / SPD — 15s)"
             self.callout_timer = 2.8
             self.trigger_shake(0.24, 6)
+
+        # Drain Boss Aerial Sky-Drop Missile Barrage queue
+        if self.boss.pending_aerial_strikes:
+            self.aerial_strikes.extend(self.boss.pending_aerial_strikes)
+            self.boss.pending_aerial_strikes.clear()
+
+        # Drain Boss Minion Reinforcement queue into 0.8s red floor spawn telegraphs
+        if self.boss.pending_minion_spawns:
+            for e_type, sx, sy in self.boss.pending_minion_spawns:
+                test_r = pygame.Rect(0, 0, 32, 32)
+                test_r.center = (int(sx), int(sy))
+                if any(test_r.colliderect(s) for s in self.solid_rects):
+                    sx, sy = self.boss.x, min(self.playfield.bottom - 96.0, self.boss.y + 64.0)
+                self.pending_minion_spawns.append([e_type, sx, sy, 0.80])
+            self.boss.pending_minion_spawns.clear()
+
+        # Update telegraphed minion spawns
+        still_pending: list[list] = []
+        for entry in self.pending_minion_spawns:
+            entry[3] -= dt
+            if entry[3] <= 0.0:
+                self.minions.append(Enemy(entry[0], (entry[1], entry[2]), self.assets))
+            else:
+                still_pending.append(entry)
+        self.pending_minion_spawns = still_pending
+
+        # Update Aerial Sky-Drop Missiles & handle ground impact explosions
+        for strike in self.aerial_strikes:
+            if strike.update(dt):
+                self.assets.play_sfx("meteor_impact")
+                self.trigger_shake(0.20, 6)
+                if len(self.vfx) < settings.MAX_ACTIVE_VFX:
+                    self.vfx.append(OneShotVFX(strike.tx, strike.ty, "barrel_explode", self.assets))
+                if math.hypot(self.player.rect.centerx - strike.tx, self.player.rect.centery - strike.ty) <= strike.aoe_radius:
+                    if self.player.take_damage(strike.damage):
+                        self.trigger_shake(0.24, 6)
+        self.aerial_strikes = [s for s in self.aerial_strikes if s.alive]
 
         if not self.boss.dying and self.boss.alive and self.player.rect.colliderect(self.boss.rect):
             contact_dmg = 2 if (self.boss.phase >= 2 and self.boss.dash_state == "dash") else 1
@@ -470,6 +516,8 @@ class BossFight:
         if not self.boss.alive and self.sub_state == "COMBAT":
             self.sub_state = "LOOT_DROP"
             self.minions.clear()
+            self.pending_minion_spawns.clear()
+            self.aerial_strikes.clear()
             self.bullets.clear()
             self.mask_drop = JaredsMaskDrop(self.boss.x, self.boss.y, self.assets)
             self.callout_text = "JAREDIAN GENERAL DEFEATED! CLAIM JARED'S MASK!"
@@ -519,8 +567,16 @@ class BossFight:
         for p in self.pickups:
             p.draw(surface, offset)
 
-        # 3. Ability ground visuals & Boss Mask Drop
+        # 3. Ability ground visuals, Aerial Missile ground targets, Minion spawn rings & Mask Drop
         self.abilities.draw_ground(surface, offset)
+        for strike in self.aerial_strikes:
+            strike.draw_ground(surface, offset)
+        for _, sx, sy, st in self.pending_minion_spawns:
+            pulse = int(abs(math.sin(st * 14.0)) * 8)
+            pygame.draw.circle(
+                surface, settings.COLOR_CRIMSON,
+                (int(sx) + offset[0], int(sy) + offset[1]), 14 + pulse, 2,
+            )
         if self.mask_drop is not None:
             self.mask_drop.draw(surface, offset)
 
@@ -541,14 +597,27 @@ class BossFight:
         for ent in renderables:
             ent.draw(surface, offset)
 
-        # 6. Projectiles, Falling Meteors & VFX
+        # 6. Projectiles, Falling Meteors, Aerial Barrage Missiles & VFX
         for bullet in self.bullets:
             bullet.draw(surface, offset)
         self.abilities.draw_air(surface, offset)
+        for strike in self.aerial_strikes:
+            strike.draw_air(surface, offset)
         for fx in self.vfx:
             fx.draw(surface, offset)
 
-        # 7. Mouse crosshair (combat only)
+        # 7. Off-screen Enemy & Boss directional indicators + Mouse crosshair (combat only)
+        if self.sub_state == "COMBAT":
+            off_targets: list[tuple[float, float, bool]] = [
+                (float(m.rect.centerx), float(m.rect.centery), False)
+                for m in self.minions
+                if m.alive and not m.dying
+            ]
+            if self.boss.alive and not self.boss.dying:
+                off_targets.append((float(self.boss.rect.centerx), float(self.boss.rect.centery), True))
+            if off_targets:
+                draw_offscreen_indicators(surface, self.camera, off_targets, settings.HUD_HEIGHT)
+
         if self.sub_state != "CUTSCENE" and self.mouse_aim_active and self.viewport_rect.collidepoint(self.mouse_pos):
             draw_pixel_crosshair(surface, self.mouse_pos)
 
@@ -637,11 +706,19 @@ class BossFight:
         pygame.draw.rect(surface, phase_accent, (0, settings.HUD_HEIGHT - 4, settings.SCREEN_WIDTH, 2))
         pygame.draw.rect(surface, settings.COLOR_OUTLINE, (0, settings.HUD_HEIGHT - 2, settings.SCREEN_WIDTH, 2))
 
-        # Left Plate: Player Hearts (6 crisp icons)
-        draw_hud_plate(surface, self._hud_left_plate, self.player.char_cfg["accent"])
-        for i in range(self.player.max_lives):
-            icon = self.assets.tiles["heart_full"] if i < self.player.lives else self.assets.tiles["heart_empty"]
-            surface.blit(icon, (self._hud_left_plate.x + 12 + i * 33, self._hud_left_plate.y + 11))
+        # Left Plate: Stacked Crimson HP Bar & Metallic Silver Shield Bar
+        draw_hp_shield_bars(
+            surface,
+            self._hud_left_plate,
+            self.player.hp,
+            self.player.max_hp,
+            self.player.shield,
+            self.player.max_shield,
+            self.player.char_cfg["accent"],
+            self.assets.fonts["small"],
+            shield_regen_active=self.player.shield_regen_active,
+            pulse_time=self.player.shield_pulse_timer,
+        )
 
         # Center Plate: Wide Beveled Boss Health Bar strictly drawn via pygame.draw.rect
         draw_hud_plate(surface, self._hud_center_plate, phase_accent)

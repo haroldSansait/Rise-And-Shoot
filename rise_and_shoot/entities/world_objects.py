@@ -71,6 +71,8 @@ class Bullet:
         max_pierce: int = 0,
         rotate_to_vel: bool = False,
         homing: bool = False,
+        homing_turn_rate: float = 2.4,
+        max_life: float | None = None,
         explosive_radius: float = 0.0,
     ) -> None:
         self.x = x
@@ -85,8 +87,9 @@ class Bullet:
         self.max_pierce = max_pierce
         self.rotate_to_vel = rotate_to_vel
         self.homing = homing
+        self.homing_turn_rate = homing_turn_rate
         self.explosive_radius = explosive_radius
-        self.life = 4.5 if homing else 6.0
+        self.life = max_life if max_life is not None else (1.6 if homing else 6.0)
         self.angle_deg = -math.degrees(math.atan2(vy, vx))
         self.hit_ids: set[int] = set()
 
@@ -111,12 +114,12 @@ class Bullet:
             self.alive = False
             return self.explosive_radius > 0.0
 
-        # Gentle missile tracking toward visible player
+        # Gentle missile tracking toward visible player (respects nerfed homing_turn_rate)
         if self.homing and homing_target is not None and not getattr(homing_target, "is_invisible", False):
             desired = math.atan2(homing_target.rect.centery - self.y, homing_target.rect.centerx - self.x)
             current = math.atan2(self.vy, self.vx)
             diff = (desired - current + math.pi) % math.tau - math.pi
-            max_turn = 2.4 * dt
+            max_turn = self.homing_turn_rate * dt
             new_ang = current + max(-max_turn, min(max_turn, diff))
             self.vx = math.cos(new_ang) * self.speed
             self.vy = math.sin(new_ang) * self.speed
@@ -375,6 +378,74 @@ class ExplosiveBarrel:
         flash = (self.hit_flash_timer > 0.0) or (self.lit and int(self.fuse_timer * 30.0) % 2 == 0)
         img = props["barrel_flash"] if flash else props["barrel_idle"]
         surface.blit(img, (self.rect.x + offset[0], self.rect.y + offset[1]))
+
+
+class AerialMissileStrike:
+    """Boss Aerial Sky-Drop Missile: launches straight UP off-screen -> telegraphed drop AoE."""
+
+    def __init__(
+        self,
+        launch_pos: tuple[float, float],
+        target_pos: tuple[float, float],
+        damage: int,
+        aoe_radius: float,
+        delay: float,
+        telegraph: float,
+        assets,
+    ) -> None:
+        self.lx, self.ly = float(launch_pos[0]), float(launch_pos[1])
+        self.tx, self.ty = float(target_pos[0]), float(target_pos[1])
+        self.damage = damage
+        self.aoe_radius = aoe_radius
+        self.delay_total = max(0.1, delay)
+        self.telegraph_total = max(0.1, telegraph)
+        self.timer = self.delay_total
+        self.phase = "launch"  # "launch" -> "telegraph"
+        self.alive = True
+        self.anim_t = 0.0
+
+        raw_frames = assets.projectiles["boss_missile"]
+        # Pre-rotate frames once for straight-up launch (+90 deg) and straight-down drop (-90 deg)
+        self.up_frames = [pygame.transform.rotate(f, 90.0) for f in raw_frames]
+        self.down_frames = [pygame.transform.rotate(f, -90.0) for f in raw_frames]
+
+    def update(self, dt: float) -> bool:
+        """Advance launch/drop timer. Returns True on the exact frame of ground impact."""
+        self.anim_t += dt
+        self.timer -= dt
+        if self.phase == "launch":
+            self.ly -= 760.0 * dt
+            if self.timer <= 0.0:
+                self.phase = "telegraph"
+                self.timer = self.telegraph_total
+            return False
+        if self.timer <= 0.0:
+            self.alive = False
+            return True
+        return False
+
+    def draw_ground(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
+        if self.phase != "telegraph":
+            return
+        cx = int(self.tx) + offset[0]
+        cy = int(self.ty) + offset[1]
+        r = int(self.aoe_radius)
+        progress = 1.0 - max(0.0, self.timer / self.telegraph_total)
+        pygame.draw.circle(surface, settings.COLOR_CRIMSON, (cx, cy), r, 2)
+        inner_r = max(4, int(r * (1.0 - progress * 0.8)))
+        pygame.draw.circle(surface, settings.COLOR_AMBER, (cx, cy), inner_r, 2)
+        pygame.draw.circle(surface, settings.COLOR_WHITE, (cx, cy), 3)
+
+    def draw_air(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
+        idx = int(self.anim_t * 14.0) % len(self.up_frames)
+        if self.phase == "launch":
+            img = self.up_frames[idx]
+            surface.blit(img, img.get_rect(center=(int(self.lx) + offset[0], int(self.ly) + offset[1])))
+        else:
+            progress = 1.0 - max(0.0, self.timer / self.telegraph_total)
+            fall_y = self.ty - (1.0 - progress) * 420.0
+            img = self.down_frames[idx]
+            surface.blit(img, img.get_rect(center=(int(self.tx) + offset[0], int(fall_y) + offset[1])))
 
 
 class JaredsMaskDrop:

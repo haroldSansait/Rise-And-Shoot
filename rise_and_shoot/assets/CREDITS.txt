@@ -34,150 +34,172 @@ are original pixel art generated offline via tools/generate_assets.py.
   License: Original Team Asset (CC0)
   Source: In-house
 
+[DEVELOPMENT TEAM]
+- Vinz Avila
+- Dale Clarence Mago
+- Harold Kent Sansait
+- Mark Joseph Songcog
+
+[MUSIC / BGM]
+- assets/bgm/8bit Bossa.mp3
+  Usage: Main Menu, Level Select, Sanctuary Lobby, Settings, Credits & Victory BGM
+  Author: Joth
+  License: CC0
+
+- assets/bgm/Battle in the winter.mp3
+  Usage: Campaign Levels 1-5 BGM
+  Author: jobromedia
+  License: CC-BY 3.0
+
+- assets/bgm/Orbital Colossus_0.mp3
+  Usage: Final Boss Fight (Intro Cutscene & Phases 1-3) BGM
+  Author: Matthew Pablo
+  License: CC-BY 3.0
+
 [AUDIO / SFX]
-All 35 SFX below were imported from the team's local RPG_Pixel_SFX pack
-(trimmed and converted to 44.1kHz 16-bit stereo PCM via tools/import_sfx.py;
-no README/LICENSE file was present inside RPG_Pixel_SFX).
+All 35 SFX below were imported from the RPG Pixel SFX pack by Helton Yan
+(CC-BY 4.0), trimmed and converted to 44.1kHz 16-bit stereo PCM via
+tools/import_sfx.py.
 
 -- Core 12 SFX --
 - assets/sfx/ui_move.wav
   Original Source File: RPG_Pixel_SFX/UIClick_INTERFACE-Metallic Click_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/ui_select.wav
   Original Source File: RPG_Pixel_SFX/UIClick_INTERFACE-Positive Click_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/ui_locked.wav
   Original Source File: RPG_Pixel_SFX/UIMisc_INTERFACE-Lock_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/player_shoot.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Zap Laser_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/enemy_shoot.wav
   Original Source File: RPG_Pixel_SFX/DSGNTonl_SKILL RELEASE-Dark Energy Sphere_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/enemy_hit.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Laser Pebble_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/enemy_death.wav
   Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Cruncher_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/player_hurt.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Bit Kick_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/portal_open.wav
   Original Source File: RPG_Pixel_SFX/MAGSpel_CAST-Energy Riser_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/boss_phase.wav
   Original Source File: RPG_Pixel_SFX/MAGSpel_CAST-Strong Energy_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/victory.wav
   Original Source File: RPG_Pixel_SFX/DSGNSynth_BUFF-Mecha Level Up_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/game_over.wav
   Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Forced Shutdown_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 -- Expanded 13 SFX (Possession, Weapons, Melee Deflect & Abilities) --
 - assets/sfx/possess_ignite.wav
   Original Source File: RPG_Pixel_SFX/MAGSpel_CAST-Aura Rise_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/weapon_switch.wav
   Original Source File: RPG_Pixel_SFX/DSGNTonl_USABLE-Mecha Upgrade Equip_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/shoot_pistol.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Mecha Laser Pistol_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/shoot_ak47.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Bitcrusher_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/shoot_vandal.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Mecha Armor Piercer_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/shoot_m16.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_HIT-Zap Clap_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/melee_karambit.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_MELEE-Sword Slash_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/melee_hands.wav
   Original Source File: RPG_Pixel_SFX/FGHTImpt_HIT-Strong Punch_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/bullet_deflect.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_MELEE-Sword Deflect_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/ability_npa.wav
   Original Source File: RPG_Pixel_SFX/MAGSpel_CAST-Sharp Summon_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/ability_jett.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_SKILL RELEASE-Flying Blades_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/ability_kanlaon.wav
   Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Eruption_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/meteor_impact.wav
   Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Pyro Burst_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 -- Expansion 10 SFX (Dale, Destructibles, Boss Rework & Mask Loot) --
 - assets/sfx/shoot_glock.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_PROJECTILE-Laser Shot_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/shoot_sniper.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_SKILL IMPACT-Mecha Black Laser_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/ability_dark_mode.wav
   Original Source File: RPG_Pixel_SFX/WHSH_MOVEMENT-Phase Sweeps_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/crate_break.wav
   Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Crunchy Burst_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/barrel_explode.wav
   Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Mecha Engine Blast_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/boss_pistol.wav
   Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Laser Impact_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/boss_missile.wav
   Original Source File: RPG_Pixel_SFX/DSGNMisc_PROJECTILE-High Whoosh_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/boss_groom.wav
   Original Source File: RPG_Pixel_SFX/MAGSpel_CAST-High Powering Up_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/boss_talk.wav
   Original Source File: RPG_Pixel_SFX/DSGNTonl_INTERFACE-Tonal Click_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)
 
 - assets/sfx/mask_pickup.wav
   Original Source File: RPG_Pixel_SFX/MAGAngl_BUFF-Buff Pickup_HY_PC-001.wav
-  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+  Author & License: Helton Yan (CC-BY 4.0)

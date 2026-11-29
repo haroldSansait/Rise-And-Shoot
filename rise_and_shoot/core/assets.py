@@ -357,10 +357,26 @@ class AssetManager:
             "small": pygame.font.SysFont("consolas", 13, bold=True),
         }
 
-        # 8. Safe pygame.mixer audio initialization & one-time SFX loading
+        # 8. Safe pygame.mixer audio initialization, one-time SFX loading & BGM registry
         self.mixer_ready = False
         self.muted = False
+        self.music_volume = settings.DEFAULT_MUSIC_VOLUME
+        self.sfx_volume = settings.DEFAULT_SFX_VOLUME
         self.sfx: dict[str, pygame.mixer.Sound] = {}
+        self._sfx_base_volumes: dict[str, float] = {}
+
+        # Root-relative BGM paths (resolved once at startup, Clean-Copy ZIP safe)
+        bgm_dir = os.path.join(ASSETS_DIR, "bgm")
+        self.bgm_paths: dict[str, str] = {
+            key: os.path.join(bgm_dir, filename)
+            for key, filename in settings.BGM_FILES.items()
+        }
+        self._bgm_current: str | None = None
+        self._bgm_target: str | None = None
+        self._bgm_state = "idle"  # "idle", "fading_out", "fading_in", "playing"
+        self._bgm_fade_time = 0.65
+        self._bgm_fade_level = 0.0
+
         self._load_all_sfx()
 
     def _load_all_sfx(self) -> None:
@@ -377,20 +393,97 @@ class AssetManager:
             return
 
         sfx_dir = os.path.join(ASSETS_DIR, "sfx")
-        for key, (filename, volume) in settings.SFX_FILES.items():
+        for key, (filename, base_volume) in settings.SFX_FILES.items():
             path = os.path.join(sfx_dir, filename)
             if not os.path.isfile(path):
                 continue
             try:
                 sound = pygame.mixer.Sound(path)
-                sound.set_volume(volume)
+                self._sfx_base_volumes[key] = base_volume
+                sound.set_volume(base_volume * self.sfx_volume)
                 self.sfx[key] = sound
             except pygame.error:
                 continue
 
+    def _apply_music_volume(self) -> None:
+        """Apply current music volume * fade level safely to pygame.mixer.music."""
+        if not self.mixer_ready:
+            return
+        vol = 0.0 if self.muted else max(0.0, min(1.0, self.music_volume * self._bgm_fade_level))
+        try:
+            pygame.mixer.music.set_volume(vol)
+        except pygame.error:
+            pass
+
+    def _start_bgm_track(self, track_key: str) -> None:
+        """Load and loop the requested BGM track starting at 0 volume for smooth fade-in."""
+        self._bgm_current = track_key
+        self._bgm_fade_level = 0.0
+        if not self.mixer_ready:
+            return
+        path = self.bgm_paths.get(track_key, "")
+        if not path or not os.path.isfile(path):
+            return
+        try:
+            pygame.mixer.music.load(path)
+            pygame.mixer.music.set_volume(0.0)
+            pygame.mixer.music.play(loops=-1)
+        except pygame.error:
+            pass
+
+    def play_bgm(self, track_key: str, fade_time: float = 0.65) -> None:
+        """Request a BGM track with non-blocking smooth fade-out -> fade-in transition."""
+        if track_key not in self.bgm_paths:
+            return
+        if self._bgm_target == track_key and self._bgm_state in ("playing", "fading_in"):
+            return
+        if self._bgm_current == track_key and self._bgm_state in ("playing", "fading_in"):
+            self._bgm_target = track_key
+            return
+
+        self._bgm_target = track_key
+        self._bgm_fade_time = max(0.05, fade_time)
+        if self._bgm_current is not None and self._bgm_fade_level > 0.01:
+            self._bgm_state = "fading_out"
+        else:
+            self._start_bgm_track(track_key)
+            self._bgm_state = "fading_in"
+
+    def update_music(self, dt: float) -> None:
+        """Advance non-blocking BGM fade-out / fade-in transitions each frame by dt."""
+        if self._bgm_state == "fading_out":
+            self._bgm_fade_level = max(0.0, self._bgm_fade_level - (dt / self._bgm_fade_time))
+            self._apply_music_volume()
+            if self._bgm_fade_level <= 0.0:
+                if self._bgm_target is not None:
+                    self._start_bgm_track(self._bgm_target)
+                    self._bgm_state = "fading_in"
+                else:
+                    self._bgm_state = "idle"
+        elif self._bgm_state == "fading_in":
+            self._bgm_fade_level = min(1.0, self._bgm_fade_level + (dt / self._bgm_fade_time))
+            self._apply_music_volume()
+            if self._bgm_fade_level >= 1.0:
+                self._bgm_state = "playing"
+
+    def set_music_volume(self, value: float) -> None:
+        """Set master BGM volume (0.0..1.0) and apply immediately."""
+        self.music_volume = max(0.0, min(1.0, round(value, 2)))
+        self._apply_music_volume()
+
+    def set_sfx_volume(self, value: float) -> None:
+        """Set master SFX volume multiplier (0.0..1.0) across all loaded sounds."""
+        self.sfx_volume = max(0.0, min(1.0, round(value, 2)))
+        for key, sound in self.sfx.items():
+            base = self._sfx_base_volumes.get(key, 0.5)
+            try:
+                sound.set_volume(base * self.sfx_volume)
+            except pygame.error:
+                pass
+
     def play_sfx(self, name: str) -> None:
         """Play a pre-loaded SFX if available and unmuted (no-op otherwise)."""
-        if self.muted or not self.mixer_ready:
+        if self.muted or not self.mixer_ready or self.sfx_volume <= 0.0:
             return
         sound = self.sfx.get(name)
         if sound is not None:
@@ -400,8 +493,9 @@ class AssetManager:
                 pass
 
     def toggle_mute(self) -> bool:
-        """Toggle sound mute state and return the new muted boolean."""
+        """Toggle master sound mute state (BGM + SFX) and return the new muted boolean."""
         self.muted = not self.muted
+        self._apply_music_volume()
         if not self.muted:
             self.play_sfx("ui_select")
         return self.muted

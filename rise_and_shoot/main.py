@@ -26,7 +26,7 @@ from scenes.boss import BossFight
 from scenes.level import Level
 from scenes.lobby import Lobby
 from scenes.menu import LevelSelect, MainMenu
-from ui.screens import GameOverScreen, PauseScreen, VictoryScreen
+from ui.screens import CreditsScreen, GameOverScreen, PauseScreen, SettingsScreen, VictoryScreen
 
 
 # ---------------------------------------------------------------------------
@@ -74,12 +74,18 @@ def main() -> None:
     lobby = Lobby(assets)
     level_select = LevelSelect(assets)
     pause_screen = PauseScreen(assets)
+    settings_screen = SettingsScreen(assets)
+    credits_screen = CreditsScreen(assets)
     game_over_screen = GameOverScreen(assets)
     victory_screen = VictoryScreen(assets)
+
+    # Start Main Menu BGM smoothly
+    assets.play_bgm("menu")
 
     # Top-level state router
     state = "MAIN_MENU"
     paused_from = "PLAYING"
+    settings_return_state = "MAIN_MENU"
     current_level_num = 1
     selected_character: str | None = None  # None until possessed in Lobby (defaults to Harold in direct Level Select)
     active_level: Level | None = None
@@ -106,6 +112,7 @@ def main() -> None:
     def enter_lobby(keep_possessed: str | None = None) -> None:
         nonlocal state
         lobby.on_enter(keep_possessed=keep_possessed)
+        assets.play_bgm("menu")
         state = "LOBBY"
 
     def start_level(level_num: int) -> None:
@@ -113,12 +120,14 @@ def main() -> None:
         current_level_num = level_num
         active_level = Level(level_num, assets, char_id=get_active_character())
         active_boss = None
+        assets.play_bgm("level")
         state = "PLAYING"
 
     def start_boss() -> None:
         nonlocal state, active_level, active_boss
         active_level = None
         active_boss = BossFight(assets, char_id=get_active_character())
+        assets.play_bgm("boss")
         state = "BOSS_FIGHT"
 
     running = True
@@ -166,8 +175,27 @@ def main() -> None:
                 elif action == "level_select":
                     level_select.reset_feedback()
                     state = "LEVEL_SELECT"
+                elif action == "settings":
+                    settings_return_state = "MAIN_MENU"
+                    settings_screen.reset()
+                    state = "SETTINGS"
+                elif action == "credits":
+                    credits_screen.reset()
+                    state = "CREDITS"
                 elif action == "quit":
                     running = False
+
+            elif state == "SETTINGS":
+                action = settings_screen.handle_event(event)
+                if action == "toggle_fullscreen":
+                    toggle_fullscreen()
+                elif action == "back":
+                    state = settings_return_state
+
+            elif state == "CREDITS":
+                action = credits_screen.handle_event(event)
+                if action == "back":
+                    state = "MAIN_MENU"
 
             elif state == "LOBBY":
                 result = lobby.handle_event(event)
@@ -212,12 +240,17 @@ def main() -> None:
                 action = pause_screen.handle_event(event)
                 if action == "resume":
                     state = paused_from
+                elif action == "settings":
+                    settings_return_state = "PAUSED"
+                    settings_screen.reset()
+                    state = "SETTINGS"
                 elif action == "restart":
                     if paused_from == "PLAYING":
                         start_level(current_level_num)
                     else:
                         start_boss()
                 elif action == "main_menu":
+                    assets.play_bgm("menu")
                     state = "MAIN_MENU"
 
             elif state == "GAME_OVER":
@@ -228,22 +261,34 @@ def main() -> None:
                     else:
                         start_level(current_level_num)
                 elif action == "main_menu":
+                    assets.play_bgm("menu")
                     state = "MAIN_MENU"
 
             elif state == "VICTORY":
                 action = victory_screen.handle_event(event)
                 if action == "main_menu":
+                    assets.play_bgm("menu")
                     state = "MAIN_MENU"
 
         if not running:
             break
 
-        # 3. Update(dt) with logical mouse coordinates
+        # 3. Update(dt) with logical mouse coordinates & non-blocking BGM fade
+        assets.update_music(dt)
         keys = pygame.key.get_pressed()
         logical_mouse = window_to_logical(pygame.mouse.get_pos(), viewport)
 
         if state == "MAIN_MENU":
             main_menu.update(dt)
+
+        elif state == "SETTINGS":
+            if settings_return_state == "MAIN_MENU":
+                main_menu.update(dt)
+            settings_screen.update(dt)
+
+        elif state == "CREDITS":
+            main_menu.update(dt)
+            credits_screen.update(dt)
 
         elif state == "LOBBY":
             result = lobby.update(dt, keys, mouse_pos=logical_mouse)
@@ -276,6 +321,7 @@ def main() -> None:
                 progression.claim_jareds_mask()
                 victory_screen.reset()
                 assets.play_sfx("victory")
+                assets.play_bgm("menu")
                 state = "VICTORY"
             elif outcome == "game_over":
                 paused_from = "BOSS_FIGHT"
@@ -295,6 +341,20 @@ def main() -> None:
         # 4. Draw onto fixed 960x640 logical canvas
         if state == "MAIN_MENU":
             main_menu.draw(logical_surface)
+
+        elif state == "SETTINGS":
+            if settings_return_state == "PAUSED":
+                if paused_from == "PLAYING" and active_level is not None:
+                    active_level.draw(logical_surface)
+                elif paused_from == "BOSS_FIGHT" and active_boss is not None:
+                    active_boss.draw(logical_surface)
+            else:
+                main_menu.draw(logical_surface)
+            settings_screen.draw(logical_surface, is_fullscreen=is_fullscreen)
+
+        elif state == "CREDITS":
+            main_menu.draw(logical_surface)
+            credits_screen.draw(logical_surface)
 
         elif state == "LOBBY":
             lobby.draw(logical_surface, has_jareds_mask=progression.has_jareds_mask)

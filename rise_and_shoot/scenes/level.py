@@ -25,7 +25,13 @@ from entities.world_objects import (
     MachineryProp,
     OneShotVFX,
 )
-from ui.widgets import draw_beveled_panel, draw_hud_plate, draw_pixel_crosshair
+from ui.widgets import (
+    draw_beveled_panel,
+    draw_hp_shield_bars,
+    draw_hud_plate,
+    draw_offscreen_indicators,
+    draw_pixel_crosshair,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -283,7 +289,7 @@ class Level:
         for p in self.pickups:
             p.update(dt)
             if p.alive and self.player.rect.colliderect(p.rect):
-                if self.player.heal(1):
+                if self.player.heal(settings.MEDKIT_HEAL_AMOUNT):
                     p.alive = False
                     if len(self.vfx) < settings.MAX_ACTIVE_VFX:
                         self.vfx.append(OneShotVFX(p.x, p.y, "deflect", self.assets))
@@ -510,7 +516,15 @@ class Level:
         for fx in self.vfx:
             fx.draw(surface, offset)
 
-        # 9. Optional mouse pixel crosshair (screen space)
+        # 9. Off-screen enemy directional indicators & optional mouse crosshair
+        offscreen_targets = [
+            (float(e.rect.centerx), float(e.rect.centery), False)
+            for e in self.enemies
+            if e.alive and not e.dying
+        ]
+        if offscreen_targets:
+            draw_offscreen_indicators(surface, self.camera, offscreen_targets, settings.HUD_HEIGHT)
+
         if self.mouse_aim_active and self.viewport_rect.collidepoint(self.mouse_pos):
             draw_pixel_crosshair(surface, self.mouse_pos)
 
@@ -549,13 +563,19 @@ class Level:
         pygame.draw.rect(surface, settings.COLOR_WALL_TOP, (0, settings.HUD_HEIGHT - 4, settings.SCREEN_WIDTH, 2))
         pygame.draw.rect(surface, settings.COLOR_OUTLINE, (0, settings.HUD_HEIGHT - 2, settings.SCREEN_WIDTH, 2))
 
-        # Left Plate: Pixel Hearts (6 crisp 24x24 icons)
-        draw_hud_plate(surface, self._hud_left_plate, self.player.char_cfg["accent"])
-        heart_full = self.assets.tiles["heart_full"]
-        heart_empty = self.assets.tiles["heart_empty"]
-        for i in range(self.player.max_lives):
-            icon = heart_full if i < self.player.lives else heart_empty
-            surface.blit(icon, (self._hud_left_plate.x + 12 + i * 33, self._hud_left_plate.y + 11))
+        # Left Plate: Stacked Crimson HP Bar & Metallic Silver Shield Bar
+        draw_hp_shield_bars(
+            surface,
+            self._hud_left_plate,
+            self.player.hp,
+            self.player.max_hp,
+            self.player.shield,
+            self.player.max_shield,
+            self.player.char_cfg["accent"],
+            self.assets.fonts["small"],
+            shield_regen_active=self.player.shield_regen_active,
+            pulse_time=self.player.shield_pulse_timer,
+        )
 
         # Center Plate: Chamber Name + Wave Badge
         center_border = settings.COLOR_CYAN if self.room_cleared else settings.COLOR_WALL_TOP

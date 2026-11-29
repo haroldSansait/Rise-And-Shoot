@@ -37,8 +37,14 @@ class Player:
         self.rect = pygame.Rect(0, 0, w, h)
         self.rect.center = (int(self.x), int(self.y))
 
-        self.lives = settings.PLAYER_MAX_LIVES
-        self.max_lives = settings.PLAYER_MAX_LIVES
+        self.max_hp = int(self.char_cfg.get("max_hp", settings.PLAYER_MAX_LIVES))
+        self.hp = float(self.max_hp)
+        self.max_shield = int(self.char_cfg.get("max_shield", 5))
+        self.shield = float(self.max_shield)
+        self.speed = float(self.char_cfg.get("speed", settings.PLAYER_SPEED))
+        self.shield_regen_delay_timer = 0.0
+        self.shield_regen_active = False
+        self.shield_pulse_timer = 0.0
         self.invuln_timer = 0.0
         self.hit_flash_timer = 0.0
 
@@ -91,11 +97,19 @@ class Player:
             return float(self.ability_cfg.get("dmg_mult", 1.10))
         return 1.0
 
-    def heal(self, amount: int = 1) -> bool:
-        """Restore hearts up to max_lives. Returns True if any heart was restored."""
-        if self.lives >= self.max_lives or self.lives <= 0:
+    @property
+    def lives(self) -> int:
+        return int(math.ceil(self.hp))
+
+    @property
+    def max_lives(self) -> int:
+        return self.max_hp
+
+    def heal(self, amount: int = settings.MEDKIT_HEAL_AMOUNT) -> bool:
+        """Restore HP up to max_hp (crate medkit = +2 HP). Returns True if healed."""
+        if self.hp >= self.max_hp or self.hp <= 0.0:
             return False
-        self.lives = min(self.max_lives, self.lives + amount)
+        self.hp = min(float(self.max_hp), self.hp + float(amount))
         self.assets.play_sfx("ui_select")
         return True
 
@@ -153,10 +167,17 @@ class Player:
         return best_target
 
     def take_damage(self, amount: int = 1) -> bool:
-        """Subtract hearts if not invulnerable. Returns True if damage was applied."""
-        if self.invuln_timer > 0.0 or self.lives <= 0:
+        """Drain Silver Shield first, then overflow into HP. Resets shield regen delay."""
+        if self.invuln_timer > 0.0 or self.hp <= 0.0:
             return False
-        self.lives = max(0, self.lives - amount)
+        self.shield_regen_delay_timer = settings.SHIELD_REGEN_DELAY
+        self.shield_regen_active = False
+        dmg = float(amount)
+        absorbed = min(self.shield, dmg)
+        self.shield = max(0.0, self.shield - absorbed)
+        overflow = dmg - absorbed
+        if overflow > 0.0:
+            self.hp = max(0.0, self.hp - overflow)
         self.invuln_timer = settings.PLAYER_IFRAME_DURATION
         self.hit_flash_timer = settings.HIT_FLASH_DURATION
         self.animator.set_state("hit", force_reset=True)
@@ -201,6 +222,18 @@ class Player:
         if self.ability_anim_timer > 0.0:
             self.ability_anim_timer = max(0.0, self.ability_anim_timer - dt)
 
+        # Regenerating Silver Shield (starts after 4.0s without taking damage)
+        if self.shield < float(self.max_shield) and self.hp > 0.0:
+            if self.shield_regen_delay_timer > 0.0:
+                self.shield_regen_delay_timer = max(0.0, self.shield_regen_delay_timer - dt)
+                self.shield_regen_active = False
+            else:
+                self.shield = min(float(self.max_shield), self.shield + settings.SHIELD_REGEN_RATE * dt)
+                self.shield_regen_active = True
+                self.shield_pulse_timer += dt
+        else:
+            self.shield_regen_active = False
+
         # 1. Held-key 8-way input with diagonal normalization
         dx, dy = 0.0, 0.0
         if keys[pygame.K_a] or keys[pygame.K_LEFT]:
@@ -219,8 +252,8 @@ class Player:
             dy /= mag
             self.last_aim_dir = (dx, dy)
 
-        # 2. Axis-separated movement & wall/crate collision
-        self.x += dx * settings.PLAYER_SPEED * dt
+        # 2. Axis-separated movement & wall/crate collision (per-character speed)
+        self.x += dx * self.speed * dt
         self.rect.centerx = int(round(self.x))
         for solid in solid_rects:
             if self.rect.colliderect(solid):
@@ -230,7 +263,7 @@ class Player:
                     self.rect.left = solid.right
                 self.x = float(self.rect.centerx)
 
-        self.y += dy * settings.PLAYER_SPEED * dt
+        self.y += dy * self.speed * dt
         self.rect.centery = int(round(self.y))
         for solid in solid_rects:
             if self.rect.colliderect(solid):

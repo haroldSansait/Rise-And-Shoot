@@ -42,27 +42,38 @@ Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of four uniq
 
 ---
 
-## Playable Roster (Sanctuary Lobby Vessels)
+## Playable Roster & Unique Stats (Sanctuary Lobby Vessels)
 
-| Character | Eye Glow | Slot 1 Weapon | Slot 2 Weapon | Signature Ability (`E` / `Shift`) |
-| :--- | :--- | :--- | :--- | :--- |
-| **Harold** | Amber-Gold | **Pistol** — crisp, zero-spread sidearm (`0.22s`, `1` dmg) | **AK-47** — high-rate automatic rifle (`0.11s`, `1` dmg, `±7°` spread) | **NPA Call** (`12s` CD, `9s`) — summons **3 Red-Bandana Soldiers** carrying randomized weapons (`Pistol`, `AK-47`, or `Scatter Shotgun`) |
-| **MJ** | Ice-Cyan | **Vandal** — high-impact precision rifle (`0.24s`, `2` dmg) | **Karambit** — wide cyan melee slash (`0.26s`, `2` dmg) that **destroys incoming enemy bullets** | **Jett** (`11s` CD, `7.5s`) — summons **Jett**, who wind-dashes across the arena firing bursts of piercing cyan **Blade Storm kunai** (`2` dmg each) |
-| **Bai** | Fiery-Orange | **Bisaya Gun (M16)** — tight 3-round burst assault rifle (`0.42s` cycle, `3x1` dmg) | **Hands Melee** — rapid knockback fist combo (`0.22s`, `2` dmg) that **deflects incoming enemy bullets** | **Kanlaon** (`13s` CD, `7.5s`) — summons an erupting **Mt. Kanlaon** volcano that rains flaming AoE meteors (`3` dmg, player-safe) |
-| **Dale** | Neon-Violet | **Glock 17** — fast, crisp tactical sidearm (`0.18s`, `2` dmg) | **Sniper Rifle** — high-velocity precision rifle (`0.75s`, `6` dmg) that **pierces up to 3 enemies** | **Dark Mode** (`13s` CD, `6.0s`) — **true stealth invisibility** (enemies lose aggro while Dale shoots freely with **+10% damage** and reduced sprite opacity) |
+Each defender features unique **HP**, **Silver Shield** (absorbs damage first and regenerates at `1.2/s` after `4.0s` without taking damage), and **Move Speed**:
+
+| Character | HP | Shield | Speed | Slot 1 Weapon | Slot 2 Weapon | Signature Ability (`E` / `Shift`) |
+| :--- | :---: | :---: | :---: | :--- | :--- | :--- |
+| **Harold** *(Balanced Tactician)* | `10` | `5` | `230` | **Pistol** (`0.22s`, `1` dmg) | **AK-47** (`0.11s`, `1` dmg, `±7°` spread) | **NPA Call** (`12s` CD, `9s`) — summons **3 Red-Bandana Soldiers** (`Pistol`, `AK-47`, or `Scatter Shotgun`) |
+| **MJ** *(Agile Duelist)* | `8` | `5` | `265` | **Vandal** (`0.24s`, `2` dmg) | **Karambit** (`0.26s`, `2` dmg, **deflects bullets**) | **Jett** (`11s` CD, `7.5s`) — wind-dashes firing piercing cyan **Blade Storm kunai** (`2` dmg each) |
+| **Bai** *(Heavy Brawler)* | `12` | `6` | `215` | **Bisaya Gun (M16)** (`0.42s`, 3-round burst) | **Hands Melee** (`0.22s`, `2` dmg, knockback + **deflects bullets**) | **Kanlaon** (`13s` CD, `7.5s`) — erupts **Mt. Kanlaon**, raining player-safe AoE meteors (`3` dmg) |
+| **Dale** *(Stealth Ops)* | `8` | `4` | `255` | **Glock 17** (`0.18s`, `2` dmg) | **Sniper Rifle** (`0.75s`, `6` dmg, **pierces up to 3 enemies**) | **Dark Mode** (`13s` CD, `6.0s`) — **true stealth invisibility** (enemies lose aggro, **+10% weapon damage**) |
+
+---
+
+## Menus, Audio & HUD Features
+
+- **Settings Screen** (accessible from both **Main Menu** and **Pause**): Live **Music Volume** & **SFX Volume** sliders (keyboard + mouse drag) and **Fullscreen `[ON/OFF]`** toggle synced with `F11`.
+- **In-Game Credits Screen:** Displays the Development Team, Background Music (`CC0` / `CC-BY 3.0`), Sound Effects (`CC-BY 4.0`), and original pixel-art credits.
+- **Smooth Looping BGM:** Non-blocking `dt`-driven fade-out/fade-in transitions between Menu/Lobby (`8bit Bossa`), Campaign Levels 1–5 (`Battle in the Winter`), and Final Boss (`Orbital Colossus`).
+- **HUD & Navigation:** Stacked Crimson **HP Bar** + Metallic **Silver Shield Bar**, plus **Off-Screen Enemy & Boss Directional Arrows** along the playfield perimeter.
 
 ---
 
 ## Campaign Overview (5 Extended Scrolling Levels + Final Boss)
 
-All five extended scrolling chambers run through a single reusable `Level` engine (`scenes/level.py`) with a smooth clamped 2D `Camera` (`core/camera.py`), animated industrial machineries, destructible crates (`+1 Heart` drop chance), and chain-reacting explosive barrels:
+All five extended scrolling chambers run through a single reusable `Level` engine (`scenes/level.py`) with a smooth clamped 2D `Camera` (`core/camera.py`), animated industrial machineries, destructible crates (`+2 HP` medkit drop chance), and chain-reacting explosive barrels:
 
-1. **Level 1 — Outpost Entry (`26x16`):** Extended sector introducing scrolling combat, destructible crates, explosive barrels, and Jaredian Scouts & Troopers.
-2. **Level 2 — Barricade Hall (`28x18`):** Multi-wave supply bay with flanking corridors, cover clusters, and explosive chain reactions.
-3. **Level 3 — Patrol Corridor (`30x18`):** Structured lanes patrolled by 2-round-burst Jaredian Guards and Troopers.
-4. **Level 4 — Hazard Vault (`32x20`):** Timed floor spike traps (`Safe -> Amber Telegraph -> Active`) combined with reactor barrels and Brutes.
-5. **Level 5 — Command Gate (`34x20`):** 4-wave gauntlet featuring charging Jaredian Brutes (`2` Hearts charge damage). Clearing Level 5 unlocks the Final Boss.
-6. **Final Boss — Jaredian General (`24x16` Command Chamber):** Opens with an animated **Intro Cutscene** (`"What can you offer?"` -> `"It's time to rise and shine, my love."`), then transitions across **3 phases**: Phase 1 **Human Form** (heavy 2-Heart aimed Pistol) -> Phase 2 **Battle Mech** (with Jared visible inside the open cockpit firing homing Explosive Missiles) -> Phase 3 **Overdrive Mech** (+35% speed, +40% fire rate, escalating attacks), plus his **"Groom"** heal & 15s DMG/SPD buff. Defeating him drops **Jared's Mask**, which is displayed on the Sanctuary Lobby Trophy Stand!
+1. **Level 1 — Outpost Entry (`26x16`):** 2 waves (13 Scouts) introducing scrolling combat, crates, and explosive barrels.
+2. **Level 2 — Barricade Hall (`28x18`):** 3 waves (17 Scouts & Troopers) across supply bays and cover clusters.
+3. **Level 3 — Patrol Corridor (`30x18`):** 3 waves (22 Troopers & 2-round-burst Guards) patrolling structured lanes.
+4. **Level 4 — Hazard Vault (`32x20`):** 4 waves (26 Scouts, Troopers & Guards) amidst timed floor spike traps.
+5. **Level 5 — Command Gate (`34x20`):** 4 waves (32 mixed enemies including multiple charging Brutes). Clearing Level 5 unlocks the Final Boss.
+6. **Final Boss — Jaredian General (`24x16` Command Chamber):** Opens with an animated **Intro Cutscene** (`"What can you offer?"` -> `"It's time to rise and shine, my love."`), then battles across **3 phases**: Phase 1 **Human Form** (heavy 2-damage aimed Pistol) -> Phase 2 **Battle Mech** (nerfed shorter-fuse homing missiles, **Aerial Sky-Drop Missile Barrage**, and 2–3 minion reinforcements) -> Phase 3 **Overdrive Mech** (+35% speed, +40% fire rate, 5-missile aerial barrages, and 3–4 minion waves), plus his **"Groom"** heal & 15s DMG/SPD buff. Defeating him drops **Jared's Mask**, displayed on the Sanctuary Lobby Trophy Stand!
 
 ---
 
@@ -100,6 +111,11 @@ rise_and_shoot/
 
 ---
 
-## Asset Credits
+## Development Team & Asset Credits
 
-All sprite sheets, weapon sprites, summons, dungeon/lobby tilesets, and VFX are original team pixel art baked via `tools/generate_assets.py`. All 35 SFX are imported and trimmed into `assets/sfx/` via `tools/import_sfx.py`. See `assets/CREDITS.txt` for the complete asset register.
+- **Development Team:** Vinz Avila, Dale Clarence Mago, Harold Kent Sansait, Mark Joseph Songcog
+- **Background Music:** `8bit Bossa` by **Joth** (`CC0`), `Battle in the Winter` by **jobromedia** (`CC-BY 3.0`), `Orbital Colossus` by **Matthew Pablo** (`CC-BY 3.0`)
+- **Sound Effects (35 cues):** RPG Pixel SFX Pack by **Helton Yan** (`CC-BY 4.0`)
+- **Sprites, Tiles & VFX:** Original team pixel art baked offline via `tools/generate_assets.py` (`CC0`)
+
+See `assets/CREDITS.txt` for the complete asset register.

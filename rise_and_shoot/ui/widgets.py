@@ -175,3 +175,121 @@ def draw_pixel_crosshair(surface: pygame.Surface, pos: tuple[int, int]) -> None:
         pygame.draw.rect(surface, settings.COLOR_CYAN, (rx, ry, rw, rh))
     pygame.draw.rect(surface, settings.COLOR_WHITE, (mx - 1, my - 1, 2, 2))
 
+
+# ---------------------------------------------------------------------------
+# Stacked HP & Silver Shield Bars (Shared by Level & BossFight Top-Left HUD)
+# ---------------------------------------------------------------------------
+def draw_hp_shield_bars(
+    surface: pygame.Surface,
+    plate_rect: pygame.Rect,
+    hp: float,
+    max_hp: int,
+    shield: float,
+    max_shield: int,
+    accent_color: tuple[int, int, int],
+    font_small: pygame.font.Font,
+    shield_regen_active: bool = False,
+    pulse_time: float = 0.0,
+) -> None:
+    """Draw stacked crimson HP bar & metallic silver Shield bar inside the top-left HUD plate."""
+    draw_hud_plate(surface, plate_rect, accent_color)
+    bar_x = plate_rect.x + 10
+    bar_w = plate_rect.w - 20
+
+    # Top Bar: Rich Crimson HP Bar
+    hp_rect = pygame.Rect(bar_x, plate_rect.y + 6, bar_w, 16)
+    pygame.draw.rect(surface, settings.COLOR_OUTLINE, hp_rect.inflate(2, 2))
+    pygame.draw.rect(surface, (36, 18, 24), hp_rect)
+    hp_ratio = max(0.0, min(1.0, hp / float(max(1, max_hp))))
+    hp_fill = int(round(bar_w * hp_ratio))
+    if hp_fill > 0:
+        pygame.draw.rect(surface, settings.COLOR_HP_FILL, (hp_rect.x, hp_rect.y, hp_fill, hp_rect.h))
+        pygame.draw.rect(surface, settings.COLOR_HP_HI, (hp_rect.x, hp_rect.y, hp_fill, 3))
+    hp_txt = font_small.render(f"HP  {int(math.ceil(hp))}/{max_hp}", True, settings.COLOR_WHITE)
+    surface.blit(hp_txt, hp_txt.get_rect(center=hp_rect.center))
+
+    # Bottom Bar: Metallic Silver Shield Bar (subtly pulses while regenerating)
+    sh_rect = pygame.Rect(bar_x, plate_rect.y + 25, bar_w, 15)
+    pygame.draw.rect(surface, settings.COLOR_OUTLINE, sh_rect.inflate(2, 2))
+    pygame.draw.rect(surface, (20, 24, 34), sh_rect)
+    sh_ratio = max(0.0, min(1.0, shield / float(max(1, max_shield))))
+    sh_fill = int(round(bar_w * sh_ratio))
+    if sh_fill > 0:
+        pulse = (math.sin(pulse_time * 10.0) + 1.0) * 0.5 if shield_regen_active else 0.0
+        fill_c = (
+            min(255, int(settings.COLOR_SHIELD_FILL[0] + pulse * 36)),
+            min(255, int(settings.COLOR_SHIELD_FILL[1] + pulse * 38)),
+            min(255, int(settings.COLOR_SHIELD_FILL[2] + pulse * 31)),
+        )
+        pygame.draw.rect(surface, fill_c, (sh_rect.x, sh_rect.y, sh_fill, sh_rect.h))
+        pygame.draw.rect(surface, settings.COLOR_SHIELD_HI, (sh_rect.x, sh_rect.y, sh_fill, 3))
+        pygame.draw.rect(surface, settings.COLOR_SHIELD_DARK, (sh_rect.x, sh_rect.bottom - 3, sh_fill, 3))
+    sh_txt_col = settings.COLOR_OUTLINE if sh_ratio > 0.45 else settings.COLOR_WHITE
+    sh_txt = font_small.render(f"SHD {int(math.floor(shield + 0.05))}/{max_shield}", True, sh_txt_col)
+    surface.blit(sh_txt, sh_txt.get_rect(center=sh_rect.center))
+
+
+# ---------------------------------------------------------------------------
+# Off-Screen Enemy Directional Indicators (Shared by Level & BossFight)
+# ---------------------------------------------------------------------------
+def draw_offscreen_indicators(
+    surface: pygame.Surface,
+    camera,
+    targets: list[tuple[float, float, bool]],
+    hud_height: int = settings.HUD_HEIGHT,
+) -> None:
+    """
+    Draw crisp beveled directional chevrons at the playfield edges pointing to
+    off-screen enemies or Boss. `targets` is a list of (world_x, world_y, is_boss).
+    """
+    ox, oy = camera.get_offset()
+    left = 0
+    right = settings.LOGICAL_W
+    top = hud_height
+    bottom = settings.LOGICAL_H
+    cx = (left + right) * 0.5
+    cy = (top + bottom) * 0.5
+
+    margin = 22.0
+    half_w = (right - left) * 0.5 - margin
+    half_h = (bottom - top) * 0.5 - margin
+
+    for wx, wy, is_boss in targets:
+        sx = wx + ox
+        sy = wy + oy
+        if (left + 8 <= sx <= right - 8) and (top + 8 <= sy <= bottom - 8):
+            continue
+
+        dx = sx - cx
+        dy = sy - cy
+        if abs(dx) < 0.001 and abs(dy) < 0.001:
+            continue
+
+        # Project ray from playfield center onto clamped inner margin box
+        scale_x = half_w / abs(dx) if abs(dx) > 0.001 else 9999.0
+        scale_y = half_h / abs(dy) if abs(dy) > 0.001 else 9999.0
+        t = min(scale_x, scale_y)
+        ix = cx + dx * t
+        iy = cy + dy * t
+
+        ang = math.atan2(dy, dx)
+        tip_len = 13.0 if is_boss else 10.0
+        wing_back = 9.0 if is_boss else 7.0
+        wing_half = 8.0 if is_boss else 6.0
+
+        cos_a, sin_a = math.cos(ang), math.sin(ang)
+        px_a, py_a = -sin_a, cos_a
+
+        p_tip = (ix + cos_a * tip_len, iy + sin_a * tip_len)
+        p_left = (ix - cos_a * wing_back + px_a * wing_half, iy - sin_a * wing_back + py_a * wing_half)
+        p_right = (ix - cos_a * wing_back - px_a * wing_half, iy - sin_a * wing_back - py_a * wing_half)
+        p_notch = (ix - cos_a * (wing_back * 0.4), iy - sin_a * (wing_back * 0.4))
+
+        poly = [p_tip, p_left, p_notch, p_right]
+        fill_col = settings.COLOR_AMBER if is_boss else (255, 68, 102)
+        rim_col = (255, 51, 85) if is_boss else settings.COLOR_WHITE
+
+        pygame.draw.polygon(surface, settings.COLOR_OUTLINE, poly, 4)
+        pygame.draw.polygon(surface, fill_col, poly)
+        pygame.draw.polygon(surface, rim_col, poly, 1)
+

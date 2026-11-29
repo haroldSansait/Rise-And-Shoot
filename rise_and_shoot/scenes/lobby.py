@@ -405,7 +405,10 @@ class Lobby:
             dy /= mag
             self.aim_angle = math.atan2(dy, dx)
 
-        speed = settings.GHOST_SPEED if self.possessed_char is None else settings.PLAYER_SPEED
+        if self.possessed_char is None:
+            speed = settings.GHOST_SPEED
+        else:
+            speed = float(settings.CHARACTER_CONFIGS[self.possessed_char].get("speed", settings.PLAYER_SPEED))
         self.x += dx * speed * dt
         self.rect.centerx = int(round(self.x))
         for solid in self.solid_rects:
@@ -612,9 +615,9 @@ class Lobby:
     def _draw_vessel_card(self, surface: pygame.Surface, vessel: LobbyVessel) -> None:
         cfg = vessel.cfg
         accent = cfg["accent"]
-        card_w, card_h = 286, 112
+        card_w, card_h = 304, 152
         cx = max(card_w // 2 + 16, min(settings.SCREEN_WIDTH - card_w // 2 - 16, vessel.rect.centerx))
-        cy = max(settings.HUD_HEIGHT + card_h // 2 + 14, vessel.rect.top - card_h // 2 - 22)
+        cy = max(settings.HUD_HEIGHT + card_h // 2 + 10, vessel.rect.top - card_h // 2 - 18)
         self.card_rect = pygame.Rect(0, 0, card_w, card_h)
         self.card_rect.center = (cx, cy)
 
@@ -631,13 +634,31 @@ class Lobby:
 
         # Header name + title
         name_surf = self.assets.fonts["hud"].render(f"{cfg['name']} — {cfg['title']}", True, accent)
-        surface.blit(name_surf, (self.card_rect.x + 14, self.card_rect.y + 10))
+        surface.blit(name_surf, (self.card_rect.x + 14, self.card_rect.y + 8))
+
+        # Compact HP / SHIELD / SPEED stat bars + exact numbers
+        stat_rows = [
+            ("HP", int(cfg["max_hp"]), 12, settings.COLOR_HP_FILL),
+            ("SHD", int(cfg["max_shield"]), 6, settings.COLOR_SHIELD_FILL),
+            ("SPD", int(cfg["speed"]), 280, settings.COLOR_CYAN),
+        ]
+        sy = self.card_rect.y + 32
+        bar_w = 52
+        for idx, (s_lbl, val, cap, col) in enumerate(stat_rows):
+            sx = self.card_rect.x + 14 + idx * 94
+            t = self.assets.fonts["small"].render(f"{s_lbl} {val}", True, settings.COLOR_WHITE)
+            surface.blit(t, (sx, sy))
+            br = pygame.Rect(sx, sy + 16, bar_w, 6)
+            pygame.draw.rect(surface, (12, 16, 26), br.inflate(2, 2))
+            fw = int(round(bar_w * min(1.0, val / float(cap))))
+            if fw > 0:
+                pygame.draw.rect(surface, col, (br.x, br.y, fw, br.h))
 
         # Weapons & Signature Ability
         w_surf = self.assets.fonts["small"].render(f"Weapons: {cfg['weapons_label']}", True, settings.COLOR_WHITE)
         a_surf = self.assets.fonts["small"].render(f"Ability: {cfg['ability_label']}", True, settings.COLOR_TEXT_DIM)
-        surface.blit(w_surf, (self.card_rect.x + 14, self.card_rect.y + 38))
-        surface.blit(a_surf, (self.card_rect.x + 14, self.card_rect.y + 58))
+        surface.blit(w_surf, (self.card_rect.x + 14, self.card_rect.y + 74))
+        surface.blit(a_surf, (self.card_rect.x + 14, self.card_rect.y + 94))
 
         # Action prompt pill
         prompt_rect = pygame.Rect(self.card_rect.x + 12, self.card_rect.bottom - 30, card_w - 24, 22)
