@@ -75,6 +75,7 @@ class MainMenu:
     OPTIONS = [
         ("Start", "start"),
         ("Level Select", "level_select"),
+        ("Controls", "controls"),
         ("Settings", "settings"),
         ("Credits", "credits"),
         ("Quit", "quit"),
@@ -96,9 +97,9 @@ class MainMenu:
 
         cx = settings.SCREEN_WIDTH // 2
         self._button_rects: list[pygame.Rect] = []
-        btn_w, btn_h = 288, 46
-        start_y = 242
-        gap = 60
+        btn_w, btn_h = 288, 42
+        start_y = 224
+        gap = 55
         for idx in range(len(self.OPTIONS)):
             r = pygame.Rect(0, 0, btn_w, btn_h)
             r.center = (cx, start_y + idx * gap)

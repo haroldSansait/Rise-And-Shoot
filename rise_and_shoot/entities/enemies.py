@@ -368,6 +368,13 @@ class JaredianGeneral:
         self.pending_aerial_strikes: list[AerialMissileStrike] = []
         self.pending_minion_spawns: list[tuple[str, float, float]] = []
 
+        # Multi-pulse circular energy orb barrage state (Phases 2 & 3)
+        self.orb_barrage_remaining = 0
+        self.orb_barrage_timer = 0.0
+        self.orb_barrage_count = 13
+        self.orb_barrage_interval = 0.22
+        self.orb_barrage_speed = 295.0
+
         self.animator = assets.create_animator("jared_human", default_state="idle")
 
     @property
@@ -559,8 +566,26 @@ class JaredianGeneral:
                 self.y += (1.0 if target_y > self.y else -1.0) * speed * 0.55 * dt
             self.rect.center = (int(round(self.x)), int(round(self.y)))
 
+        # Continue active multi-pulse circular energy orb barrage (staggered rotating rings!)
+        if self.orb_barrage_remaining > 0:
+            self.orb_barrage_timer -= dt
+            if self.orb_barrage_timer <= 0.0:
+                cx, cy = float(self.rect.centerx), float(self.rect.centery)
+                self._fire_radial(cx, cy, self.orb_barrage_count, self.orb_barrage_speed, bullets_out)
+                self.assets.play_sfx("enemy_shoot")
+                # Offset by half an angle step so consecutive rings weave into a dense dodging pattern
+                self.radial_angle_offset += math.pi / float(self.orb_barrage_count)
+                self.orb_barrage_remaining -= 1
+                self.orb_barrage_timer = self.orb_barrage_interval
+                self.animator.set_state("attack", force_reset=True)
+
         self.attack_timer -= dt
-        if self.attack_timer <= 0.0 and self.phase_pulse_timer <= 0.0 and self.groom_anim_timer <= 0.0:
+        if (
+            self.attack_timer <= 0.0
+            and self.phase_pulse_timer <= 0.0
+            and self.groom_anim_timer <= 0.0
+            and self.orb_barrage_remaining == 0
+        ):
             self._execute_attack(player, playfield, bullets_out, minions_out)
 
         if self.groom_anim_timer > 0.0:
@@ -636,6 +661,18 @@ class JaredianGeneral:
         minimum = float(self.stats["p3_cooldown_min"])
         return base - (base - minimum) * urgency
 
+    def _start_orb_barrage(self, pulses: int, count: int, interval: float, speed: float, bullets_out: list[Bullet]) -> None:
+        """Fire pulse 1 immediately and queue remaining staggered rotating rings."""
+        cx, cy = float(self.rect.centerx), float(self.rect.centery)
+        self._fire_radial(cx, cy, count, speed, bullets_out)
+        self.assets.play_sfx("enemy_shoot")
+        self.radial_angle_offset += math.pi / float(count)
+        self.orb_barrage_remaining = max(0, pulses - 1)
+        self.orb_barrage_timer = interval
+        self.orb_barrage_count = count
+        self.orb_barrage_interval = interval
+        self.orb_barrage_speed = speed
+
     def _execute_attack(
         self,
         player,
@@ -660,63 +697,75 @@ class JaredianGeneral:
         if self.phase == 2:
             step = self.pattern_toggle % 4
             if step == 0:
+                # Overwhelming 3-pulse rotating circular energy orb barrage (13 orbs/ring, 0.22s apart)
+                self._start_orb_barrage(
+                    int(self.stats["p2_orb_pulses"]),
+                    int(self.stats["p2_orb_count"]),
+                    float(self.stats["p2_orb_interval"]),
+                    float(self.stats["p2_bullet_speed"]),
+                    bullets_out,
+                )
+            elif step == 1:
+                # Dual direct homing missiles (2 per salvo from left/right shoulder pods, 1.65s fuse)
+                self._fire_missiles(cx, cy, aim_angle, 2, bullets_out)
+                self.assets.play_sfx("boss_missile")
+            elif step == 2:
                 # Aerial Sky-Drop Missile Barrage (3 missiles straight UP -> random arena targets!)
                 self._launch_aerial_barrage(cx, cy, int(self.stats["aerial_barrage_count_p2"]), playfield)
                 self.assets.play_sfx("boss_missile")
-            elif step == 1:
-                self._fire_spread(cx, cy, aim_angle, 5, 0.20, self.stats["p2_bullet_speed"], bullets_out)
-                self.assets.play_sfx("enemy_shoot")
-            elif step == 2:
-                # Reinforcements: summon 2-3 Scouts & Troopers (capped at max_minions)
+            else:
+                # Reinforcements: summon 2-3 Scouts & Troopers (or extra orb barrage if capped)
                 slots = max(0, max_minions - active_minions)
                 if slots > 0:
                     want = min(slots, random.choice([2, 3]))
                     self._queue_minion_reinforcements(want, ("scout", "trooper"), playfield)
                     self.assets.play_sfx("portal_open")
                 else:
-                    self._fire_spread(cx, cy, aim_angle, 4, 0.22, self.stats["p2_bullet_speed"], bullets_out)
-                    self.assets.play_sfx("enemy_shoot")
-            else:
-                # Nerfed shorter-fuse homing missile (1 missile, reduced frequency)
-                self._fire_missiles(cx, cy, aim_angle, 1, bullets_out)
-                self.assets.play_sfx("boss_missile")
+                    self._start_orb_barrage(
+                        int(self.stats["p2_orb_pulses"]),
+                        int(self.stats["p2_orb_count"]),
+                        float(self.stats["p2_orb_interval"]),
+                        float(self.stats["p2_bullet_speed"]),
+                        bullets_out,
+                    )
             self.pattern_toggle += 1
             self.attack_timer = self.stats["p2_cooldown"]
 
         else:
-            # Phase 3 Overdrive Mech: Radial + Aerial Barrage (5) + 3-4 Minions + Nerfed Missiles + Dash
+            # Phase 3 Overdrive Mech: Frequent 4-pulse orb barrages (15 orbs/ring, 0.18s apart) + Dual Missiles + Aerial (5) + Minions/Dash
             step = self.pattern_toggle % 5
-            if step == 0:
-                self._fire_radial(cx, cy, 10, self.stats["p3_bullet_speed"], bullets_out)
-                self.assets.play_sfx("enemy_shoot")
-                self.radial_angle_offset += math.pi / 10.0
+            if step in (0, 3):
+                self._start_orb_barrage(
+                    int(self.stats["p3_orb_pulses"]),
+                    int(self.stats["p3_orb_count"]),
+                    float(self.stats["p3_orb_interval"]),
+                    float(self.stats["p3_bullet_speed"]),
+                    bullets_out,
+                )
                 self.attack_timer = self._get_p3_cooldown()
             elif step == 1:
-                self._launch_aerial_barrage(cx, cy, int(self.stats["aerial_barrage_count_p3"]), playfield)
+                self._fire_missiles(cx, cy, aim_angle, 2, bullets_out)
                 self.assets.play_sfx("boss_missile")
                 self.attack_timer = self._get_p3_cooldown()
             elif step == 2:
+                self._launch_aerial_barrage(cx, cy, int(self.stats["aerial_barrage_count_p3"]), playfield)
+                self.assets.play_sfx("boss_missile")
+                self.attack_timer = self._get_p3_cooldown()
+            else:
                 slots = max(0, max_minions - active_minions)
                 if slots > 0:
                     want = min(slots, random.choice([3, 4]))
                     self._queue_minion_reinforcements(want, ("scout", "trooper", "guard"), playfield)
                     self.assets.play_sfx("portal_open")
+                    self.attack_timer = self._get_p3_cooldown()
                 else:
-                    self._fire_spread(cx, cy, aim_angle, 5, 0.18, self.stats["p3_bullet_speed"], bullets_out)
-                    self.assets.play_sfx("enemy_shoot")
-                self.attack_timer = self._get_p3_cooldown()
-            elif step == 3:
-                self._fire_missiles(cx, cy, aim_angle, 2, bullets_out)
-                self.assets.play_sfx("boss_missile")
-                self.attack_timer = self._get_p3_cooldown() * 1.15
-            else:
-                dist = max(1.0, math.hypot(player.rect.centerx - cx, player.rect.centery - cy))
-                dx = (player.rect.centerx - cx) / dist
-                dy = (player.rect.centery - cy) / dist
-                self.dash_state = "telegraph"
-                self.dash_timer = self.stats["dash_telegraph"]
-                self.dash_dir = (dx, dy)
-                self.telegraph_end = (cx + dx * 340.0, cy + dy * 340.0)
+                    dist = max(1.0, math.hypot(player.rect.centerx - cx, player.rect.centery - cy))
+                    dx = (player.rect.centerx - cx) / dist
+                    dy = (player.rect.centery - cy) / dist
+                    self.dash_state = "telegraph"
+                    self.dash_timer = self.stats["dash_telegraph"]
+                    self.dash_dir = (dx, dy)
+                    self.telegraph_end = (cx + dx * 340.0, cy + dy * 340.0)
             self.pattern_toggle += 1
 
     def _launch_aerial_barrage(self, cx: float, cy: float, count: int, playfield: pygame.Rect) -> None:

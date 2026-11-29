@@ -119,8 +119,6 @@ SFX_FILES = {
 GHOST_SPEED = 275.0                  # px/s ethereal float speed in Lobby
 PLAYER_SPEED = 245.0                 # Fallback px/s (each character overrides this)
 PLAYER_MAX_LIVES = 10                # Fallback max HP (each character overrides this)
-SHIELD_REGEN_DELAY = 4.0             # Seconds without taking damage before shield regenerates
-SHIELD_REGEN_RATE = 1.2              # Shield points regenerated per second
 MEDKIT_HEAL_AMOUNT = 2               # Crate medkit restores +2 HP
 PLAYER_IFRAME_DURATION = 1.0         # Seconds of invulnerability after a hit
 PLAYER_BLINK_INTERVAL = 0.1          # Blink cadence during i-frames
@@ -459,19 +457,25 @@ BOSS_STATS = {
     "p1_telegraph": 0.45,
     "p1_pistol_damage": 2,
     "p1_bullet_speed": 395.0,
-    # Phase 2: Battle Mech (Nerfed Shorter-Fuse Homing Missiles + Aerial Barrage + Minions)
+    # Phase 2: Battle Mech (Dual Homing Missiles + Multi-Pulse Orb Barrage + Aerial + Minions)
     "p2_speed": 150.0,
-    "p2_cooldown": 1.48,
+    "p2_cooldown": 1.32,
     "p2_missile_damage": 2,
     "p2_missile_speed": 265.0,
     "p2_missile_turn_rate": 1.35,
-    "p2_missile_life": 1.60,
-    "p2_bullet_speed": 300.0,
-    # Phase 3: Overdrive Mech (+35% move speed, +40% attack speed, escalating fire rate)
+    "p2_missile_life": 1.65,
+    "p2_bullet_speed": 295.0,
+    "p2_orb_pulses": 3,
+    "p2_orb_interval": 0.22,
+    "p2_orb_count": 13,
+    # Phase 3: Overdrive Mech (+35% move speed, +40% attack speed, relentless 4-pulse orb barrages)
     "p3_speed": 202.0,
-    "p3_cooldown_base": 0.92,
-    "p3_cooldown_min": 0.52,
-    "p3_bullet_speed": 345.0,
+    "p3_cooldown_base": 0.88,
+    "p3_cooldown_min": 0.50,
+    "p3_bullet_speed": 330.0,
+    "p3_orb_pulses": 4,
+    "p3_orb_interval": 0.18,
+    "p3_orb_count": 15,
     # Aerial Sky-Drop Missile Barrage (Phases 2 & 3)
     "aerial_barrage_count_p2": 3,
     "aerial_barrage_count_p3": 5,

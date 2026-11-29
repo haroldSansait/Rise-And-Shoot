@@ -142,13 +142,25 @@ class PauseScreen(_OverlayMenu):
             subtitle="Press ESC or select Resume to continue",
             options=[
                 ("Resume", "resume"),
-                ("Settings", "settings"),
                 ("Restart", "restart"),
+                ("Controls", "controls"),
+                ("Settings", "settings"),
                 ("Main Menu", "main_menu"),
             ],
             veil_rgba=(10, 12, 20, 185),
             accent_color=settings.COLOR_CYAN,
         )
+        # Compact vertical rhythm so all 5 pause buttons fit comfortably
+        cx = settings.SCREEN_WIDTH // 2
+        cy = settings.SCREEN_HEIGHT // 2
+        self._panel_rect = pygame.Rect(0, 0, 510, 480)
+        self._panel_rect.center = (cx, cy)
+        self._button_rects = []
+        start_y = self._panel_rect.top + 146
+        for idx in range(len(self.options)):
+            r = pygame.Rect(0, 0, 276, 44)
+            r.center = (cx, start_y + idx * 56)
+            self._button_rects.append(r)
 
     def handle_event(self, event: pygame.event.Event) -> str | None:
         if event.type == pygame.KEYDOWN:
@@ -202,32 +214,42 @@ class VictoryScreen(_OverlayMenu):
             veil_rgba=(12, 22, 36, 212),
             accent_color=settings.COLOR_AMBER,
         )
-        # Slightly taller panel so the Jared's Mask trophy badge fits cleanly above the button
+        # Dynamically size loot box & Victory panel so icon + full text fit with zero overflow
+        self._loot_title_surf = self.assets.fonts["hud"].render("LOOT OBTAINED: JARED'S MASK", True, settings.COLOR_AMBER)
+        self._loot_sub_surf = self.assets.fonts["small"].render(
+            "Now displayed on the Sanctuary Lobby Trophy Stand!", True, settings.COLOR_CYAN
+        )
+        icon_w = self.assets.jareds_mask_frames[0].get_width()
+        max_text_w = max(self._loot_title_surf.get_width(), self._loot_sub_surf.get_width())
+        badge_w = max(480, icon_w + max_text_w + 56)
+        panel_w = max(580, badge_w + 64)
+
         cx = settings.SCREEN_WIDTH // 2
         cy = settings.SCREEN_HEIGHT // 2
-        self._panel_rect = pygame.Rect(0, 0, 530, 354)
+        self._panel_rect = pygame.Rect(0, 0, panel_w, 360)
         self._panel_rect.center = (cx, cy)
+        self._loot_badge_rect = pygame.Rect(0, 0, badge_w, 66)
+        self._loot_badge_rect.center = (cx, self._panel_rect.top + 168)
         self._button_rects[0].center = (cx, self._panel_rect.bottom - 76)
 
     def draw(self, surface: pygame.Surface, has_jareds_mask: bool = True) -> None:
         super().draw(surface)
         cx = self._panel_rect.centerx
 
-        # Glowing "LOOT OBTAINED: JARED'S MASK" trophy callout badge
+        # Glowing "LOOT OBTAINED: JARED'S MASK" trophy callout badge (dynamically sized, zero overflow)
         if has_jareds_mask:
-            badge_rect = pygame.Rect(0, 0, 390, 62)
-            badge_rect.center = (cx, self._panel_rect.top + 166)
+            badge_rect = self._loot_badge_rect
             pygame.draw.rect(surface, (28, 22, 36), badge_rect)
             pygame.draw.rect(surface, settings.COLOR_AMBER, badge_rect, 2)
 
             frames = self.assets.jareds_mask_frames
             m_img = frames[int(self.timer * 6.0) % len(frames)]
-            surface.blit(m_img, m_img.get_rect(midleft=(badge_rect.x + 14, badge_rect.centery)))
+            icon_rect = m_img.get_rect(midleft=(badge_rect.x + 16, badge_rect.centery))
+            surface.blit(m_img, icon_rect)
 
-            l1 = self.assets.fonts["hud"].render("LOOT OBTAINED: JARED'S MASK", True, settings.COLOR_AMBER)
-            l2 = self.assets.fonts["small"].render("Now displayed on the Sanctuary Lobby Trophy Stand!", True, settings.COLOR_CYAN)
-            surface.blit(l1, (badge_rect.x + 70, badge_rect.y + 10))
-            surface.blit(l2, (badge_rect.x + 70, badge_rect.y + 35))
+            text_x = icon_rect.right + 16
+            surface.blit(self._loot_title_surf, (text_x, badge_rect.y + 11))
+            surface.blit(self._loot_sub_surf, (text_x, badge_rect.y + 38))
 
         credits_txt = self.assets.fonts["small"].render(
             "INVASION ENDED  //  All unlocks & trophy preserved in session",
@@ -613,4 +635,130 @@ class CreditsScreen:
             settings.COLOR_TEXT_DIM,
         )
         surface.blit(hint, hint.get_rect(center=(cx, panel.bottom - 12)))
+
+
+# ---------------------------------------------------------------------------
+# Controls Overlay Screen (Movement & Combat, Lobby, Menus & System)
+# ---------------------------------------------------------------------------
+class ControlsScreen:
+    """Clean beveled arcade Controls reference modal accessible from Main Menu & Pause."""
+
+    GROUPS = [
+        ("MOVEMENT & COMBAT", settings.COLOR_CYAN, [
+            ("WASD / Arrow Keys", "Move (8-Way)"),
+            ("Space", "Fire (Auto-Aim Nearest Enemy)"),
+            ("Left Click", "Fire (Manual Mouse Aim)"),
+            ("Q / Right Click / Scroll", "Switch Weapon"),
+            ("E / Left Shift", "Activate Signature Ability"),
+        ]),
+        ("SANCTUARY LOBBY", settings.COLOR_AMBER, [
+            ("E / Enter / Left Click", "Possess Vessel"),
+            ("G", "Eject Back to Ghost"),
+        ]),
+        ("MENUS & SYSTEM", settings.COLOR_LIME, [
+            ("Arrows / WASD + Enter / Mouse", "Navigate & Select"),
+            ("Esc", "Pause / Back"),
+            ("M", "Toggle Audio Mute"),
+            ("F11 / Alt+Enter", "Toggle Fullscreen"),
+        ]),
+    ]
+
+    def __init__(self, assets) -> None:
+        self.assets = assets
+        self.timer = 0.0
+        self._back_hovered = False
+
+        self._veil = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), pygame.SRCALPHA)
+        self._veil.fill((10, 14, 24, 212))
+
+        cx = settings.SCREEN_WIDTH // 2
+        cy = settings.SCREEN_HEIGHT // 2
+        self._panel_rect = pygame.Rect(0, 0, 700, 540)
+        self._panel_rect.center = (cx, cy)
+        self._back_rect = pygame.Rect(0, 0, 220, 40)
+        self._back_rect.center = (cx, self._panel_rect.bottom - 42)
+
+    def reset(self) -> None:
+        self.timer = 0.0
+        self._back_hovered = False
+
+    def update(self, dt: float) -> None:
+        self.timer += dt
+
+    def handle_event(self, event: pygame.event.Event) -> str | None:
+        """Return 'back' on Esc/Enter/Space or clicking the Back button."""
+        if event.type == pygame.KEYDOWN:
+            if event.key in (pygame.K_ESCAPE, pygame.K_RETURN, pygame.K_SPACE):
+                self.assets.play_sfx("ui_select")
+                return "back"
+        elif event.type == pygame.MOUSEMOTION:
+            self._back_hovered = self._back_rect.inflate(16, 4).collidepoint(event.pos)
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self._back_rect.inflate(16, 4).collidepoint(event.pos):
+                self.assets.play_sfx("ui_select")
+                return "back"
+        return None
+
+    def draw(self, surface: pygame.Surface) -> None:
+        surface.blit(self._veil, (0, 0))
+        cx = settings.SCREEN_WIDTH // 2
+        panel = self._panel_rect
+
+        draw_beveled_panel(
+            surface,
+            panel,
+            fill_color=(20, 24, 40),
+            border_color=settings.COLOR_CYAN,
+            highlight_color=settings.COLOR_BEVEL_LIGHT,
+            shadow_color=(12, 14, 24),
+            corner_accents=True,
+            accent_color=settings.COLOR_AMBER,
+        )
+
+        # Header
+        hdr = pygame.Rect(panel.x + 14, panel.y + 12, panel.w - 28, 46)
+        pygame.draw.rect(surface, (14, 18, 32), hdr)
+        pygame.draw.rect(surface, settings.COLOR_CYAN, (hdr.x, hdr.bottom - 2, hdr.w, 2))
+        t_surf = self.assets.fonts["heading"].render("CONTROLS", True, settings.COLOR_CYAN)
+        surface.blit(t_surf, t_surf.get_rect(center=hdr.center))
+
+        # Grouped keybindings
+        y = hdr.bottom + 14
+        key_col_x = panel.x + 32
+        desc_col_x = panel.x + 318
+
+        for group_title, color, rows in self.GROUPS:
+            g_surf = self.assets.fonts["hud"].render(group_title, True, color)
+            surface.blit(g_surf, (key_col_x, y))
+            pygame.draw.line(surface, color, (key_col_x, y + 21), (panel.right - 32, y + 21), 1)
+            y += 27
+            for key_label, action_desc in rows:
+                pill = pygame.Rect(key_col_x, y - 1, 266, 20)
+                pygame.draw.rect(surface, (14, 18, 30), pill)
+                pygame.draw.rect(surface, settings.COLOR_WALL_TOP, pill, 1)
+                k_surf = self.assets.fonts["small"].render(key_label, True, settings.COLOR_WHITE)
+                surface.blit(k_surf, k_surf.get_rect(midleft=(pill.x + 8, pill.centery)))
+
+                d_surf = self.assets.fonts["body"].render(action_desc, True, settings.COLOR_TEXT_DIM)
+                surface.blit(d_surf, (desc_col_x, y))
+                y += 24
+            y += 8
+
+        draw_arcade_button(
+            surface,
+            self._back_rect,
+            "Back",
+            self.assets.fonts["menu"],
+            selected=True,
+            timer=self.timer,
+            accent_color=settings.COLOR_AMBER if self._back_hovered else settings.COLOR_CYAN,
+            nudge=0,
+        )
+
+        hint = self.assets.fonts["small"].render(
+            "Esc / Enter / Click Back to return",
+            True,
+            settings.COLOR_TEXT_DIM,
+        )
+        surface.blit(hint, hint.get_rect(center=(cx, panel.bottom - 11)))
 

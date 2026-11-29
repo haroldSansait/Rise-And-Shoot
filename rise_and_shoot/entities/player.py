@@ -27,6 +27,7 @@ class Player:
         spawn_center: tuple[float, float],
         assets,
         char_id: str = settings.DEFAULT_CHARACTER,
+        starting_hp: float | None = None,
     ) -> None:
         self.assets = assets
         self.char_id = char_id if char_id in settings.CHARACTER_CONFIGS else settings.DEFAULT_CHARACTER
@@ -38,13 +39,13 @@ class Player:
         self.rect.center = (int(self.x), int(self.y))
 
         self.max_hp = int(self.char_cfg.get("max_hp", settings.PLAYER_MAX_LIVES))
-        self.hp = float(self.max_hp)
+        if starting_hp is not None:
+            self.hp = max(1.0, min(float(self.max_hp), float(starting_hp)))
+        else:
+            self.hp = float(self.max_hp)
         self.max_shield = int(self.char_cfg.get("max_shield", 5))
-        self.shield = float(self.max_shield)
+        self.shield = float(self.max_shield)  # Always starts full each level; does not regen mid-level
         self.speed = float(self.char_cfg.get("speed", settings.PLAYER_SPEED))
-        self.shield_regen_delay_timer = 0.0
-        self.shield_regen_active = False
-        self.shield_pulse_timer = 0.0
         self.invuln_timer = 0.0
         self.hit_flash_timer = 0.0
 
@@ -167,11 +168,9 @@ class Player:
         return best_target
 
     def take_damage(self, amount: int = 1) -> bool:
-        """Drain Silver Shield first, then overflow into HP. Resets shield regen delay."""
+        """Drain Silver Shield first, then overflow into HP (no mid-level shield regen)."""
         if self.invuln_timer > 0.0 or self.hp <= 0.0:
             return False
-        self.shield_regen_delay_timer = settings.SHIELD_REGEN_DELAY
-        self.shield_regen_active = False
         dmg = float(amount)
         absorbed = min(self.shield, dmg)
         self.shield = max(0.0, self.shield - absorbed)
@@ -221,18 +220,6 @@ class Player:
             self.ability_active_timer = max(0.0, self.ability_active_timer - dt)
         if self.ability_anim_timer > 0.0:
             self.ability_anim_timer = max(0.0, self.ability_anim_timer - dt)
-
-        # Regenerating Silver Shield (starts after 4.0s without taking damage)
-        if self.shield < float(self.max_shield) and self.hp > 0.0:
-            if self.shield_regen_delay_timer > 0.0:
-                self.shield_regen_delay_timer = max(0.0, self.shield_regen_delay_timer - dt)
-                self.shield_regen_active = False
-            else:
-                self.shield = min(float(self.max_shield), self.shield + settings.SHIELD_REGEN_RATE * dt)
-                self.shield_regen_active = True
-                self.shield_pulse_timer += dt
-        else:
-            self.shield_regen_active = False
 
         # 1. Held-key 8-way input with diagonal normalization
         dx, dy = 0.0, 0.0

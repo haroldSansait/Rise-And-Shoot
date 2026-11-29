@@ -40,7 +40,13 @@ from ui.widgets import (
 class Level:
     """Single reusable scrolling chamber engine driven by settings.LEVEL_CONFIGS[level_num]."""
 
-    def __init__(self, level_num: int, assets, char_id: str = settings.DEFAULT_CHARACTER) -> None:
+    def __init__(
+        self,
+        level_num: int,
+        assets,
+        char_id: str = settings.DEFAULT_CHARACTER,
+        starting_hp: float | None = None,
+    ) -> None:
         self.level_num = level_num
         self.config = settings.LEVEL_CONFIGS[level_num]
         self.assets = assets
@@ -76,7 +82,7 @@ class Level:
         self._parse_map_grid(player_spawn)
         self._rebuild_solid_rects()
 
-        self.player = Player(self._player_spawn, assets, char_id=char_id)
+        self.player = Player(self._player_spawn, assets, char_id=char_id, starting_hp=starting_hp)
         self.camera.snap_to(self.player.x, self.player.y)
 
         self.abilities = AbilityManager(assets)
@@ -573,8 +579,6 @@ class Level:
             self.player.max_shield,
             self.player.char_cfg["accent"],
             self.assets.fonts["small"],
-            shield_regen_active=self.player.shield_regen_active,
-            pulse_time=self.player.shield_pulse_timer,
         )
 
         # Center Plate: Chamber Name + Wave Badge

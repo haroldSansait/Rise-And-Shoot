@@ -188,8 +188,6 @@ def draw_hp_shield_bars(
     max_shield: int,
     accent_color: tuple[int, int, int],
     font_small: pygame.font.Font,
-    shield_regen_active: bool = False,
-    pulse_time: float = 0.0,
 ) -> None:
     """Draw stacked crimson HP bar & metallic silver Shield bar inside the top-left HUD plate."""
     draw_hud_plate(surface, plate_rect, accent_color)
@@ -208,20 +206,14 @@ def draw_hp_shield_bars(
     hp_txt = font_small.render(f"HP  {int(math.ceil(hp))}/{max_hp}", True, settings.COLOR_WHITE)
     surface.blit(hp_txt, hp_txt.get_rect(center=hp_rect.center))
 
-    # Bottom Bar: Metallic Silver Shield Bar (subtly pulses while regenerating)
+    # Bottom Bar: Metallic Silver Shield Bar (refills between levels)
     sh_rect = pygame.Rect(bar_x, plate_rect.y + 25, bar_w, 15)
     pygame.draw.rect(surface, settings.COLOR_OUTLINE, sh_rect.inflate(2, 2))
     pygame.draw.rect(surface, (20, 24, 34), sh_rect)
     sh_ratio = max(0.0, min(1.0, shield / float(max(1, max_shield))))
     sh_fill = int(round(bar_w * sh_ratio))
     if sh_fill > 0:
-        pulse = (math.sin(pulse_time * 10.0) + 1.0) * 0.5 if shield_regen_active else 0.0
-        fill_c = (
-            min(255, int(settings.COLOR_SHIELD_FILL[0] + pulse * 36)),
-            min(255, int(settings.COLOR_SHIELD_FILL[1] + pulse * 38)),
-            min(255, int(settings.COLOR_SHIELD_FILL[2] + pulse * 31)),
-        )
-        pygame.draw.rect(surface, fill_c, (sh_rect.x, sh_rect.y, sh_fill, sh_rect.h))
+        pygame.draw.rect(surface, settings.COLOR_SHIELD_FILL, (sh_rect.x, sh_rect.y, sh_fill, sh_rect.h))
         pygame.draw.rect(surface, settings.COLOR_SHIELD_HI, (sh_rect.x, sh_rect.y, sh_fill, 3))
         pygame.draw.rect(surface, settings.COLOR_SHIELD_DARK, (sh_rect.x, sh_rect.bottom - 3, sh_fill, 3))
     sh_txt_col = settings.COLOR_OUTLINE if sh_ratio > 0.45 else settings.COLOR_WHITE

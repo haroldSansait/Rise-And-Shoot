@@ -49,7 +49,12 @@ class BossFight:
     ]
     LINE_AUTO_ADVANCE = 2.8
 
-    def __init__(self, assets, char_id: str = settings.DEFAULT_CHARACTER) -> None:
+    def __init__(
+        self,
+        assets,
+        char_id: str = settings.DEFAULT_CHARACTER,
+        starting_hp: float | None = None,
+    ) -> None:
         self.assets = assets
         self.char_id = char_id
 
@@ -99,7 +104,7 @@ class BossFight:
 
         self._rebuild_solid_rects()
 
-        self.player = Player(player_spawn, assets, char_id=char_id)
+        self.player = Player(player_spawn, assets, char_id=char_id, starting_hp=starting_hp)
         self.abilities = AbilityManager(assets)
         self.boss = JaredianGeneral((self.map_w / 2.0, settings.HUD_HEIGHT + ts * 3.8), assets)
         self.minions: list[Enemy] = []
@@ -716,8 +721,6 @@ class BossFight:
             self.player.max_shield,
             self.player.char_cfg["accent"],
             self.assets.fonts["small"],
-            shield_regen_active=self.player.shield_regen_active,
-            pulse_time=self.player.shield_pulse_timer,
         )
 
         # Center Plate: Wide Beveled Boss Health Bar strictly drawn via pygame.draw.rect

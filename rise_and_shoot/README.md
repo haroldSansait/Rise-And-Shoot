@@ -44,7 +44,7 @@ Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of four uniq
 
 ## Playable Roster & Unique Stats (Sanctuary Lobby Vessels)
 
-Each defender features unique **HP**, **Silver Shield** (absorbs damage first and regenerates at `1.2/s` after `4.0s` without taking damage), and **Move Speed**:
+Each defender features unique **HP**, **Silver Shield** (absorbs damage first; does **not** regenerate mid-level, refills to full upon advancing to the next level while remaining **HP carries over** across consecutive levels), and **Move Speed**:
 
 | Character | HP | Shield | Speed | Slot 1 Weapon | Slot 2 Weapon | Signature Ability (`E` / `Shift`) |
 | :--- | :---: | :---: | :---: | :--- | :--- | :--- |
@@ -57,6 +57,7 @@ Each defender features unique **HP**, **Silver Shield** (absorbs damage first an
 
 ## Menus, Audio & HUD Features
 
+- **Controls Screen** (accessible from both **Main Menu** and **Pause**): Grouped arcade keybinding reference for Movement & Combat, Sanctuary Lobby, and Menus & System.
 - **Settings Screen** (accessible from both **Main Menu** and **Pause**): Live **Music Volume** & **SFX Volume** sliders (keyboard + mouse drag) and **Fullscreen `[ON/OFF]`** toggle synced with `F11`.
 - **In-Game Credits Screen:** Displays the Development Team, Background Music (`CC0` / `CC-BY 3.0`), Sound Effects (`CC-BY 4.0`), and original pixel-art credits.
 - **Smooth Looping BGM:** Non-blocking `dt`-driven fade-out/fade-in transitions between Menu/Lobby (`8bit Bossa`), Campaign Levels 1–5 (`Battle in the Winter`), and Final Boss (`Orbital Colossus`).
@@ -73,7 +74,7 @@ All five extended scrolling chambers run through a single reusable `Level` engin
 3. **Level 3 — Patrol Corridor (`30x18`):** 3 waves (22 Troopers & 2-round-burst Guards) patrolling structured lanes.
 4. **Level 4 — Hazard Vault (`32x20`):** 4 waves (26 Scouts, Troopers & Guards) amidst timed floor spike traps.
 5. **Level 5 — Command Gate (`34x20`):** 4 waves (32 mixed enemies including multiple charging Brutes). Clearing Level 5 unlocks the Final Boss.
-6. **Final Boss — Jaredian General (`24x16` Command Chamber):** Opens with an animated **Intro Cutscene** (`"What can you offer?"` -> `"It's time to rise and shine, my love."`), then battles across **3 phases**: Phase 1 **Human Form** (heavy 2-damage aimed Pistol) -> Phase 2 **Battle Mech** (nerfed shorter-fuse homing missiles, **Aerial Sky-Drop Missile Barrage**, and 2–3 minion reinforcements) -> Phase 3 **Overdrive Mech** (+35% speed, +40% fire rate, 5-missile aerial barrages, and 3–4 minion waves), plus his **"Groom"** heal & 15s DMG/SPD buff. Defeating him drops **Jared's Mask**, displayed on the Sanctuary Lobby Trophy Stand!
+6. **Final Boss — Jaredian General (`24x16` Command Chamber):** Opens with an animated **Intro Cutscene** (`"What can you offer?"` -> `"It's time to rise and shine, my love."`), then battles across **3 phases**: Phase 1 **Human Form** (heavy 2-damage aimed Pistol) -> Phase 2 **Battle Mech** (dual shorter-fuse homing missiles, **3-pulse rotating circular energy orb barrages**, **Aerial Sky-Drop Missile Barrage**, and 2–3 minion reinforcements) -> Phase 3 **Overdrive Mech** (+35% speed, +40% fire rate, **4-pulse rotating orb barrages**, dual missiles, 5-missile aerial barrages, and 3–4 minion waves), plus his **"Groom"** heal & 15s DMG/SPD buff. Defeating him drops **Jared's Mask**, displayed on the Sanctuary Lobby Trophy Stand!
 
 ---
 

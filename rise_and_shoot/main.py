@@ -26,7 +26,14 @@ from scenes.boss import BossFight
 from scenes.level import Level
 from scenes.lobby import Lobby
 from scenes.menu import LevelSelect, MainMenu
-from ui.screens import CreditsScreen, GameOverScreen, PauseScreen, SettingsScreen, VictoryScreen
+from ui.screens import (
+    ControlsScreen,
+    CreditsScreen,
+    GameOverScreen,
+    PauseScreen,
+    SettingsScreen,
+    VictoryScreen,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -74,6 +81,7 @@ def main() -> None:
     lobby = Lobby(assets)
     level_select = LevelSelect(assets)
     pause_screen = PauseScreen(assets)
+    controls_screen = ControlsScreen(assets)
     settings_screen = SettingsScreen(assets)
     credits_screen = CreditsScreen(assets)
     game_over_screen = GameOverScreen(assets)
@@ -86,6 +94,7 @@ def main() -> None:
     state = "MAIN_MENU"
     paused_from = "PLAYING"
     settings_return_state = "MAIN_MENU"
+    controls_return_state = "MAIN_MENU"
     current_level_num = 1
     selected_character: str | None = None  # None until possessed in Lobby (defaults to Harold in direct Level Select)
     active_level: Level | None = None
@@ -115,18 +124,18 @@ def main() -> None:
         assets.play_bgm("menu")
         state = "LOBBY"
 
-    def start_level(level_num: int) -> None:
+    def start_level(level_num: int, carry_hp: float | None = None) -> None:
         nonlocal state, current_level_num, active_level, active_boss
         current_level_num = level_num
-        active_level = Level(level_num, assets, char_id=get_active_character())
+        active_level = Level(level_num, assets, char_id=get_active_character(), starting_hp=carry_hp)
         active_boss = None
         assets.play_bgm("level")
         state = "PLAYING"
 
-    def start_boss() -> None:
+    def start_boss(carry_hp: float | None = None) -> None:
         nonlocal state, active_level, active_boss
         active_level = None
-        active_boss = BossFight(assets, char_id=get_active_character())
+        active_boss = BossFight(assets, char_id=get_active_character(), starting_hp=carry_hp)
         assets.play_bgm("boss")
         state = "BOSS_FIGHT"
 
@@ -175,6 +184,10 @@ def main() -> None:
                 elif action == "level_select":
                     level_select.reset_feedback()
                     state = "LEVEL_SELECT"
+                elif action == "controls":
+                    controls_return_state = "MAIN_MENU"
+                    controls_screen.reset()
+                    state = "CONTROLS"
                 elif action == "settings":
                     settings_return_state = "MAIN_MENU"
                     settings_screen.reset()
@@ -184,6 +197,11 @@ def main() -> None:
                     state = "CREDITS"
                 elif action == "quit":
                     running = False
+
+            elif state == "CONTROLS":
+                action = controls_screen.handle_event(event)
+                if action == "back":
+                    state = controls_return_state
 
             elif state == "SETTINGS":
                 action = settings_screen.handle_event(event)
@@ -240,6 +258,10 @@ def main() -> None:
                 action = pause_screen.handle_event(event)
                 if action == "resume":
                     state = paused_from
+                elif action == "controls":
+                    controls_return_state = "PAUSED"
+                    controls_screen.reset()
+                    state = "CONTROLS"
                 elif action == "settings":
                     settings_return_state = "PAUSED"
                     settings_screen.reset()
@@ -281,6 +303,11 @@ def main() -> None:
         if state == "MAIN_MENU":
             main_menu.update(dt)
 
+        elif state == "CONTROLS":
+            if controls_return_state == "MAIN_MENU":
+                main_menu.update(dt)
+            controls_screen.update(dt)
+
         elif state == "SETTINGS":
             if settings_return_state == "MAIN_MENU":
                 main_menu.update(dt)
@@ -305,10 +332,11 @@ def main() -> None:
             outcome = active_level.update(dt, keys, mouse_pos=logical_mouse)
             if outcome == "cleared":
                 progression.finish_level(current_level_num)
+                remaining_hp = active_level.player.hp
                 if current_level_num < 5:
-                    start_level(current_level_num + 1)
+                    start_level(current_level_num + 1, carry_hp=remaining_hp)
                 else:
-                    start_boss()
+                    start_boss(carry_hp=remaining_hp)
             elif outcome == "game_over":
                 paused_from = "PLAYING"
                 game_over_screen.reset()
@@ -341,6 +369,16 @@ def main() -> None:
         # 4. Draw onto fixed 960x640 logical canvas
         if state == "MAIN_MENU":
             main_menu.draw(logical_surface)
+
+        elif state == "CONTROLS":
+            if controls_return_state == "PAUSED":
+                if paused_from == "PLAYING" and active_level is not None:
+                    active_level.draw(logical_surface)
+                elif paused_from == "BOSS_FIGHT" and active_boss is not None:
+                    active_boss.draw(logical_surface)
+            else:
+                main_menu.draw(logical_surface)
+            controls_screen.draw(logical_surface)
 
         elif state == "SETTINGS":
             if settings_return_state == "PAUSED":
