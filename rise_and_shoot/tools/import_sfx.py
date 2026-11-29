@@ -45,6 +45,17 @@ SFX_SELECTION = {
     "ability_jett.wav": "DSGNMisc_SKILL RELEASE-Flying Blades_HY_PC-001.wav",
     "ability_kanlaon.wav": "DSGNImpt_EXPLOSION-Eruption_HY_PC-001.wav",
     "meteor_impact.wav": "DSGNImpt_EXPLOSION-Pyro Burst_HY_PC-001.wav",
+    # Stage 6 Expansion 10 SFX (Dale, Destructibles, Boss Rework & Mask Loot)
+    "shoot_glock.wav": "DSGNMisc_PROJECTILE-Laser Shot_HY_PC-001.wav",
+    "shoot_sniper.wav": "DSGNMisc_SKILL IMPACT-Mecha Black Laser_HY_PC-001.wav",
+    "ability_dark_mode.wav": "WHSH_MOVEMENT-Phase Sweeps_HY_PC-001.wav",
+    "crate_break.wav": "DSGNImpt_EXPLOSION-Crunchy Burst_HY_PC-001.wav",
+    "barrel_explode.wav": "DSGNImpt_EXPLOSION-Mecha Engine Blast_HY_PC-001.wav",
+    "boss_pistol.wav": "DSGNImpt_EXPLOSION-Laser Impact_HY_PC-001.wav",
+    "boss_missile.wav": "DSGNMisc_PROJECTILE-High Whoosh_HY_PC-001.wav",
+    "boss_groom.wav": "MAGSpel_CAST-High Powering Up_HY_PC-001.wav",
+    "boss_talk.wav": "DSGNTonl_INTERFACE-Tonal Click_HY_PC-001.wav",
+    "mask_pickup.wav": "MAGAngl_BUFF-Buff Pickup_HY_PC-001.wav",
 }
 
 

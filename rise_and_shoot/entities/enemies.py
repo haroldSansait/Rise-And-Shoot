@@ -2,9 +2,10 @@
 Jaredian enemy roster and 3-phase Final Boss entity for Rise and Shoot.
 
 Contains:
-- Enemy: Data-driven Jaredian Scout, Trooper, Guard, and Brute AI.
-- JaredianGeneral: 3-phase Final Boss (Tactical Command -> Overclocked Assault ->
-  Desperation Protocol) with enraged palette shift, minion summoning, and dash telegraphs.
+- Enemy: Data-driven Jaredian Scout, Trooper, Guard (2-round burst), and Brute
+  (2-Heart charge) AI with Dark Mode stealth-invisibility confusion handling.
+- JaredianGeneral: 3-Phase Final Boss (Phase 1 Human Pistol -> Phase 2 Mech
+  Missiles -> Phase 3 Overdrive Escalating Assault) + "Groom" Heal & 15s Buff.
 """
 
 import math
@@ -31,35 +32,45 @@ class Enemy:
         self.rect = pygame.Rect(0, 0, w, h)
         self.rect.center = (int(self.x), int(self.y))
 
-        self.hp = self.stats["hp"]
-        self.max_hp = self.stats["hp"]
+        self.hp = float(self.stats["hp"])
+        self.max_hp = float(self.stats["hp"])
         self.alive = True
         self.dying = False
         self.hit_flash_timer = 0.0
+        self.confused = False
 
         self.animator = assets.create_animator(self.stats["sprite_key"])
         self.shadow_key = "medium" if enemy_type == "brute" else "small"
 
         self.behavior = self.stats["behavior"]
-        self.fire_timer = random.uniform(0.5, self.stats.get("fire_cooldown", 1.5))
+        self.fire_timer = random.uniform(0.45, self.stats.get("fire_cooldown", 1.4))
         self.telegraph_timer = 0.0
         self.pending_shot_angle = 0.0
+        self.burst_left = 0
+        self.burst_timer = 0.0
 
         self.patrol_dir = random.choice([-1.0, 1.0])
         self.patrol_axis = random.choice(["x", "y"])
-        self.patrol_switch_timer = random.uniform(1.4, 2.6)
+        self.patrol_switch_timer = random.uniform(1.2, 2.4)
 
         self.dash_state = "walk"
-        self.dash_timer = random.uniform(0.9, 1.8)
+        self.dash_timer = random.uniform(0.8, 1.6)
         self.dash_dir = (1.0, 0.0)
         self.telegraph_end = (self.x, self.y)
 
-    def take_damage(self, amount: int, vfx_out: list[OneShotVFX]) -> None:
+    @property
+    def contact_damage(self) -> int:
+        """Brute charges deal 2 Hearts; standard contact deals 1 Heart."""
+        if self.enemy_type == "brute" and self.dash_state == "dash":
+            return int(self.stats.get("damage", 2))
+        return 1
+
+    def take_damage(self, amount: float, vfx_out: list[OneShotVFX]) -> None:
         if self.dying or not self.alive:
             return
         self.hp -= amount
         self.hit_flash_timer = settings.HIT_FLASH_DURATION
-        if self.hp <= 0:
+        if self.hp <= 0.0:
             self.dying = True
             self.animator.set_state("death", force_reset=True)
             self.assets.play_sfx("enemy_death")
@@ -104,6 +115,29 @@ class Enemy:
         self.x, self.y = float(self.rect.centerx), float(self.rect.centery)
         return hit_wall
 
+    def _wander_confused(self, dt: float, solid_rects: list[pygame.Rect], playfield: pygame.Rect) -> None:
+        """Lose aggro and wander/idle confused when Dale is invisible in Dark Mode."""
+        self.confused = True
+        self.telegraph_timer = 0.0
+        self.burst_left = 0
+        if self.dash_state != "walk":
+            self.dash_state = "walk"
+            self.dash_timer = 1.0
+
+        self.patrol_switch_timer -= dt
+        mdx = self.patrol_dir * 0.45 if self.patrol_axis == "x" else 0.0
+        mdy = self.patrol_dir * 0.45 if self.patrol_axis == "y" else 0.0
+        hit = self._move_with_collision(mdx, mdy, self.stats["speed"], dt, solid_rects, playfield)
+        if mdx != 0.0:
+            self.animator.set_facing(mdx)
+        if hit or self.patrol_switch_timer <= 0.0:
+            self.patrol_dir *= -1.0
+            self.patrol_axis = "y" if self.patrol_axis == "x" else "x"
+            self.patrol_switch_timer = random.uniform(1.0, 2.0)
+
+        self.animator.set_state("walk")
+        self.animator.update(dt * 0.7)
+
     def update(
         self,
         dt: float,
@@ -120,6 +154,12 @@ class Enemy:
             if self.animator.finished:
                 self.alive = False
             return
+
+        # True Stealth Invisibility: enemies lose aggro when player is invisible (Dark Mode)
+        if getattr(player, "is_invisible", False):
+            self._wander_confused(dt, solid_rects, playfield)
+            return
+        self.confused = False
 
         to_px = player.rect.centerx - self.rect.centerx
         to_py = player.rect.centery - self.rect.centery
@@ -145,7 +185,7 @@ class Enemy:
                             self.rect.centerx, self.rect.centery,
                             math.cos(self.pending_shot_angle) * spd,
                             math.sin(self.pending_shot_angle) * spd,
-                            "enemy", self.assets,
+                            "enemy", self.assets, damage=self.stats.get("damage", 1),
                         )
                     )
                     self.assets.play_sfx("enemy_shoot")
@@ -159,28 +199,46 @@ class Enemy:
                     self._move_with_collision(-dir_x, -dir_y, self.stats["speed"] * 0.8, dt, solid_rects, playfield)
                     moving = True
 
-                if self.fire_timer <= 0.0 and dist < 480.0:
+                if self.fire_timer <= 0.0 and dist < 520.0:
                     self.pending_shot_angle = math.atan2(to_py, to_px)
                     self.telegraph_timer = self.stats["telegraph_time"]
                     self.animator.set_state("attack", force_reset=True)
 
         elif self.behavior == "patrol":
-            if dist <= self.stats["detect_range"]:
-                self.animator.set_facing(to_px)
-                self._move_with_collision(dir_x, dir_y, self.stats["chase_speed"], dt, solid_rects, playfield)
-                moving = True
-                self.fire_timer -= dt
-                if self.fire_timer <= 0.0:
+            if self.burst_left > 0:
+                self.burst_timer -= dt
+                if self.burst_timer <= 0.0:
                     ang = math.atan2(to_py, to_px)
                     spd = self.stats["bullet_speed"]
                     bullets_out.append(
                         Bullet(
                             self.rect.centerx, self.rect.centery,
                             math.cos(ang) * spd, math.sin(ang) * spd,
-                            "enemy", self.assets,
+                            "enemy", self.assets, damage=self.stats.get("damage", 1),
                         )
                     )
                     self.assets.play_sfx("enemy_shoot")
+                    self.burst_left -= 1
+                    self.burst_timer = self.stats.get("burst_interval", 0.14)
+
+            if dist <= self.stats["detect_range"]:
+                self.animator.set_facing(to_px)
+                self._move_with_collision(dir_x, dir_y, self.stats["chase_speed"], dt, solid_rects, playfield)
+                moving = True
+                self.fire_timer -= dt
+                if self.fire_timer <= 0.0 and self.burst_left == 0:
+                    ang = math.atan2(to_py, to_px)
+                    spd = self.stats["bullet_speed"]
+                    bullets_out.append(
+                        Bullet(
+                            self.rect.centerx, self.rect.centery,
+                            math.cos(ang) * spd, math.sin(ang) * spd,
+                            "enemy", self.assets, damage=self.stats.get("damage", 1),
+                        )
+                    )
+                    self.assets.play_sfx("enemy_shoot")
+                    self.burst_left = max(0, self.stats.get("burst_count", 2) - 1)
+                    self.burst_timer = self.stats.get("burst_interval", 0.14)
                     self.fire_timer = self.stats["fire_cooldown"]
                     self.animator.set_state("attack", force_reset=True)
             else:
@@ -205,7 +263,7 @@ class Enemy:
                     self.dash_state = "telegraph"
                     self.dash_timer = self.stats["telegraph_time"]
                     self.dash_dir = (dir_x, dir_y)
-                    self.telegraph_end = (self.x + dir_x * 240.0, self.y + dir_y * 240.0)
+                    self.telegraph_end = (self.x + dir_x * 260.0, self.y + dir_y * 260.0)
                     self.animator.set_state("attack", force_reset=True)
             elif self.dash_state == "telegraph":
                 self.dash_timer -= dt
@@ -248,69 +306,110 @@ class Enemy:
         draw_rect = img.get_rect(midbottom=(self.rect.centerx + offset[0], self.rect.bottom + 4 + offset[1]))
         surface.blit(img, draw_rect)
 
+        # Tiny '?' confusion badge above head when Dale is invisible in Dark Mode
+        if self.confused and not self.dying:
+            q_surf = self.assets.fonts["hud"].render("?", True, settings.COLOR_AMBER)
+            surface.blit(q_surf, q_surf.get_rect(center=(self.rect.centerx + offset[0], draw_rect.top - 6)))
+
 
 # ---------------------------------------------------------------------------
-# Final Boss Entity: Jaredian General (3 Phases)
+# Final Boss Entity: Jaredian General (3-Phase Overhaul + Groom Buff)
 # ---------------------------------------------------------------------------
 class JaredianGeneral:
-    """3-Phase Final Boss: Tactical Command -> Overclocked Assault -> Desperation Protocol."""
+    """
+    3-Phase Final Boss:
+    - Phase 1 (100%..66%): Human Form (jared_human_sheet) with heavy 2-Heart aimed Pistol.
+    - Phase 2 (66%..33%): Battle Mech (general_p2, Jared visible in cockpit) with Explosive Missiles.
+    - Phase 3 (33%..0%): Overdrive Mech (general_p3) with +35% speed, +40% fire rate, escalating attacks.
+    - Signature Ability "Groom": +25 HP heal + 15s buff (+35% move speed, +1 projectile dmg), max 3 casts.
+    """
 
     def __init__(self, spawn_center: tuple[float, float], assets) -> None:
         self.assets = assets
         self.stats = settings.BOSS_STATS
 
         self.x, self.y = float(spawn_center[0]), float(spawn_center[1])
-        w, h = self.stats["hitbox"]
+        w, h = self.stats["hitbox_human"]
         self.rect = pygame.Rect(0, 0, w, h)
         self.rect.center = (int(self.x), int(self.y))
 
-        self.max_hp = self.stats["max_hp"]
+        self.max_hp = float(self.stats["max_hp"])
         self.hp = self.max_hp
         self.phase = 1
         self.alive = True
         self.dying = False
+        self.confused = False
 
         self.hit_flash_timer = 0.0
         self.phase_pulse_timer = 0.0
-        self.attack_timer = 1.2
+        self.attack_timer = 1.1
         self.pattern_toggle = 0
         self.radial_angle_offset = 0.0
         self.stride_dir = 1.0
 
+        # Phase 1 Pistol aim telegraph
+        self.pistol_telegraph_timer = 0.0
+        self.pistol_aim_angle = 0.0
+
+        # Mech dash state
         self.dash_state = "normal"
         self.dash_timer = 0.0
         self.dash_dir = (0.0, 1.0)
         self.telegraph_end = (self.x, self.y)
 
-        self.animator = assets.create_animator("general_p1")
+        # Signature Ability: "Groom" (Heal + 15s DMG/SPD Buff)
+        self.groom_cooldown = 10.0  # Ready once fight ramps up
+        self.groom_timer = 0.0
+        self.groom_casts = 0
+        self.groom_anim_timer = 0.0
+        self.groom_just_triggered = False
+
+        self.animator = assets.create_animator("jared_human", default_state="idle")
 
     @property
     def hp_ratio(self) -> float:
         return max(0.0, self.hp / float(self.max_hp))
 
-    def take_damage(self, amount: int, vfx_out: list[OneShotVFX]) -> bool:
-        """Apply damage and check phase thresholds. Returns True if a phase transition occurred."""
+    @property
+    def is_groom_buffed(self) -> bool:
+        return self.groom_timer > 0.0
+
+    def _bonus_dmg(self) -> int:
+        return int(self.stats["groom_bonus_dmg"]) if self.is_groom_buffed else 0
+
+    def _speed_mult(self) -> float:
+        return float(self.stats["groom_speed_mult"]) if self.is_groom_buffed else 1.0
+
+    def _upgrade_hitbox(self, size: tuple[int, int]) -> None:
+        center = self.rect.center
+        self.rect = pygame.Rect(0, 0, size[0], size[1])
+        self.rect.center = center
+
+    def take_damage(self, amount: float, vfx_out: list[OneShotVFX]) -> bool:
+        """Apply damage and check phase thresholds. Never reverts phase after Groom heal."""
         if self.dying or not self.alive:
             return False
 
-        self.hp = max(0, self.hp - amount)
+        self.hp = max(0.0, self.hp - amount)
         self.hit_flash_timer = settings.HIT_FLASH_DURATION
 
-        if self.hp <= 0:
+        if self.hp <= 0.0:
             self.dying = True
             self.animator.set_state("death", force_reset=True)
-            self.assets.play_sfx("enemy_death")
+            self.assets.play_sfx("barrel_explode")
             if len(vfx_out) < settings.MAX_ACTIVE_VFX:
-                vfx_out.append(OneShotVFX(self.rect.centerx, self.rect.centery, "defeat", self.assets))
+                vfx_out.append(OneShotVFX(self.rect.centerx, self.rect.centery, "barrel_explode", self.assets))
             return True
 
         ratio = self.hp_ratio
         if self.phase == 1 and ratio <= 0.66:
             self.phase = 2
-            self.phase_pulse_timer = 0.55
+            self.phase_pulse_timer = 0.65
+            self.pistol_telegraph_timer = 0.0
             prev_facing = self.animator.facing
-            self.animator = self.assets.create_animator("general_p2")
+            self.animator = self.assets.create_animator("general_p2", default_state="idle")
             self.animator.facing = prev_facing
+            self._upgrade_hitbox(self.stats["hitbox_mech"])
             self.assets.play_sfx("boss_phase")
             if len(vfx_out) < settings.MAX_ACTIVE_VFX:
                 vfx_out.append(OneShotVFX(self.rect.centerx, self.rect.centery, "defeat", self.assets))
@@ -318,14 +417,32 @@ class JaredianGeneral:
 
         if self.phase == 2 and ratio <= 0.33:
             self.phase = 3
-            self.phase_pulse_timer = 0.65
+            self.phase_pulse_timer = 0.70
+            prev_facing = self.animator.facing
+            self.animator = self.assets.create_animator("general_p3", default_state="idle")
+            self.animator.facing = prev_facing
             self.assets.play_sfx("boss_phase")
             if len(vfx_out) < settings.MAX_ACTIVE_VFX:
-                vfx_out.append(OneShotVFX(self.rect.centerx, self.rect.centery, "defeat", self.assets))
+                vfx_out.append(OneShotVFX(self.rect.centerx, self.rect.centery, "barrel_explode", self.assets))
             return True
 
         self.assets.play_sfx("enemy_hit")
         return False
+
+    def _trigger_groom(self) -> None:
+        """Execute Boss signature ability 'Groom': +25 HP heal + 15s DMG/SPD buff."""
+        self.groom_casts += 1
+        self.groom_cooldown = float(self.stats["groom_cooldown"])
+        self.groom_timer = float(self.stats["groom_duration"])
+        self.groom_anim_timer = 0.55
+        self.groom_just_triggered = True
+        self.hp = min(self.max_hp, self.hp + float(self.stats["groom_heal"]))
+        self.phase_pulse_timer = max(self.phase_pulse_timer, 0.35)
+        if self.phase == 1:
+            self.animator.set_state("command_groom", force_reset=True)
+        else:
+            self.animator.set_state("attack", force_reset=True)
+        self.assets.play_sfx("boss_groom")
 
     def update(
         self,
@@ -340,6 +457,10 @@ class JaredianGeneral:
             self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
         if self.phase_pulse_timer > 0.0:
             self.phase_pulse_timer = max(0.0, self.phase_pulse_timer - dt)
+        if self.groom_timer > 0.0:
+            self.groom_timer = max(0.0, self.groom_timer - dt)
+        if self.groom_anim_timer > 0.0:
+            self.groom_anim_timer = max(0.0, self.groom_anim_timer - dt)
 
         if self.dying:
             self.animator.update(dt)
@@ -347,44 +468,137 @@ class JaredianGeneral:
                 self.alive = False
             return
 
+        # Groom cooldown ticks once fight is underway (late P1 or P2/P3)
+        if self.groom_casts < int(self.stats["groom_max_casts"]) and (self.hp_ratio <= 0.85 or self.phase >= 2):
+            self.groom_cooldown -= dt
+            if self.groom_cooldown <= 0.0 and self.dash_state == "normal" and self.pistol_telegraph_timer <= 0.0:
+                self._trigger_groom()
+
+        # True Stealth Invisibility: Boss cannot target Dale while Dark Mode is active
+        if getattr(player, "is_invisible", False):
+            self.confused = True
+            self.pistol_telegraph_timer = 0.0
+            if self.dash_state != "normal":
+                self.dash_state = "normal"
+            self.x += self.stride_dir * 65.0 * dt
+            min_x = playfield.left + settings.TILE_SIZE * 2.5
+            max_x = playfield.right - settings.TILE_SIZE * 2.5
+            if self.x <= min_x:
+                self.x, self.stride_dir = min_x, 1.0
+            elif self.x >= max_x:
+                self.x, self.stride_dir = max_x, -1.0
+            self.rect.center = (int(round(self.x)), int(round(self.y)))
+            self.animator.set_facing(self.stride_dir)
+            self.animator.set_state("walk")
+            self.animator.update(dt * 0.7)
+            return
+        self.confused = False
+
         to_px = player.rect.centerx - self.rect.centerx
+        to_py = player.rect.centery - self.rect.centery
         self.animator.set_facing(to_px)
 
         if self.dash_state != "normal":
             self._update_dash(dt, solid_rects, playfield)
-            self.animator.update(dt * (1.25 if self.phase == 3 else 1.0))
+            self.animator.update(dt * (1.3 if self.phase == 3 else 1.0))
             return
 
-        speed = (
+        # Phase 1 Pistol aim telegraph countdown -> fire heavy 2-Heart plasma bolt!
+        if self.pistol_telegraph_timer > 0.0:
+            self.pistol_telegraph_timer -= dt
+            self.pistol_aim_angle = math.atan2(to_py, to_px)
+            self.animator.set_state("pistol_shoot")
+            if self.pistol_telegraph_timer <= 0.0:
+                spd = self.stats["p1_bullet_speed"]
+                dmg = int(self.stats["p1_pistol_damage"]) + self._bonus_dmg()
+                bullets_out.append(
+                    Bullet(
+                        self.rect.centerx, self.rect.centery,
+                        math.cos(self.pistol_aim_angle) * spd,
+                        math.sin(self.pistol_aim_angle) * spd,
+                        "enemy", self.assets, damage=dmg, kind="boss_pistol", rotate_to_vel=True,
+                    )
+                )
+                self.assets.play_sfx("boss_pistol")
+                self.attack_timer = self.stats["p1_cooldown"]
+            self.animator.update(dt)
+            return
+
+        # Movement (P1 uses brisk spacing around player; P2/P3 stride & pressure)
+        base_spd = (
             self.stats["p1_speed"]
             if self.phase == 1
             else (self.stats["p2_speed"] if self.phase == 2 else self.stats["p3_speed"])
         )
-        self.x += self.stride_dir * speed * dt
-        min_x = settings.TILE_SIZE * 2.5
-        max_x = settings.SCREEN_WIDTH - settings.TILE_SIZE * 2.5
-        if self.x <= min_x:
-            self.x = min_x
-            self.stride_dir = 1.0
-        elif self.x >= max_x:
-            self.x = max_x
-            self.stride_dir = -1.0
+        speed = base_spd * self._speed_mult()
 
-        target_y = settings.HUD_HEIGHT + settings.TILE_SIZE * (3.2 if self.phase == 1 else 3.8)
-        if abs(self.y - target_y) > 4.0:
-            self.y += (1.0 if target_y > self.y else -1.0) * speed * 0.5 * dt
-
-        self.rect.center = (int(round(self.x)), int(round(self.y)))
+        if self.phase == 1:
+            dist = max(1.0, math.hypot(to_px, to_py))
+            dx, dy = to_px / dist, to_py / dist
+            if dist > 310.0:
+                mx, my = dx, dy
+            elif dist < 175.0:
+                mx, my = -dx, -dy
+            else:
+                mx, my = -dy * self.stride_dir, dx * self.stride_dir
+            self._move_boss(mx, my, speed, dt, solid_rects, playfield)
+        else:
+            self.x += self.stride_dir * speed * dt
+            min_x = playfield.left + settings.TILE_SIZE * 2.5
+            max_x = playfield.right - settings.TILE_SIZE * 2.5
+            if self.x <= min_x:
+                self.x, self.stride_dir = min_x, 1.0
+            elif self.x >= max_x:
+                self.x, self.stride_dir = max_x, -1.0
+            target_y = playfield.top + settings.TILE_SIZE * (4.2 if self.phase == 2 else 5.2)
+            if abs(self.y - target_y) > 4.0:
+                self.y += (1.0 if target_y > self.y else -1.0) * speed * 0.55 * dt
+            self.rect.center = (int(round(self.x)), int(round(self.y)))
 
         self.attack_timer -= dt
-        if self.attack_timer <= 0.0 and self.phase_pulse_timer <= 0.0:
-            self._execute_attack(player, bullets_out, minions_out)
+        if self.attack_timer <= 0.0 and self.phase_pulse_timer <= 0.0 and self.groom_anim_timer <= 0.0:
+            self._execute_attack(player, playfield, bullets_out, minions_out)
 
-        if not (self.animator.state == "attack" and not self.animator.finished):
+        if self.groom_anim_timer > 0.0:
+            pass
+        elif not (self.animator.state in ("attack", "pistol_shoot", "command_groom") and not self.animator.finished):
             self.animator.set_state("walk")
 
-        anim_scale = 1.25 if self.phase == 3 else 1.0
+        anim_scale = 1.35 if self.phase == 3 else 1.0
         self.animator.update(dt * anim_scale)
+
+    def _move_boss(
+        self,
+        dx: float,
+        dy: float,
+        speed: float,
+        dt: float,
+        solid_rects: list[pygame.Rect],
+        playfield: pygame.Rect,
+    ) -> None:
+        self.x += dx * speed * dt
+        self.rect.centerx = int(round(self.x))
+        for solid in solid_rects:
+            if self.rect.colliderect(solid):
+                if dx > 0:
+                    self.rect.right = solid.left
+                elif dx < 0:
+                    self.rect.left = solid.right
+                self.x = float(self.rect.centerx)
+                self.stride_dir *= -1.0
+
+        self.y += dy * speed * dt
+        self.rect.centery = int(round(self.y))
+        for solid in solid_rects:
+            if self.rect.colliderect(solid):
+                if dy > 0:
+                    self.rect.bottom = solid.top
+                elif dy < 0:
+                    self.rect.top = solid.bottom
+                self.y = float(self.rect.centery)
+
+        self.rect.clamp_ip(playfield.inflate(-settings.TILE_SIZE * 2, -settings.TILE_SIZE * 2))
+        self.x, self.y = float(self.rect.centerx), float(self.rect.centery)
 
     def _update_dash(self, dt: float, solid_rects: list[pygame.Rect], playfield: pygame.Rect) -> None:
         self.dash_timer -= dt
@@ -394,8 +608,9 @@ class JaredianGeneral:
                 self.dash_state = "dash"
                 self.dash_timer = self.stats["dash_duration"]
         elif self.dash_state == "dash":
-            self.x += self.dash_dir[0] * self.stats["dash_speed"] * dt
-            self.y += self.dash_dir[1] * self.stats["dash_speed"] * dt
+            spd = self.stats["dash_speed"] * self._speed_mult()
+            self.x += self.dash_dir[0] * spd * dt
+            self.y += self.dash_dir[1] * spd * dt
             self.rect.center = (int(round(self.x)), int(round(self.y)))
             hit = any(self.rect.colliderect(s) for s in solid_rects)
             self.rect.clamp_ip(playfield.inflate(-settings.TILE_SIZE * 2, -settings.TILE_SIZE * 2))
@@ -407,53 +622,72 @@ class JaredianGeneral:
         elif self.dash_state == "recover":
             if self.dash_timer <= 0.0:
                 self.dash_state = "normal"
-                self.attack_timer = self.stats["p3_cooldown"]
+                self.attack_timer = self._get_p3_cooldown()
+
+    def _get_p3_cooldown(self) -> float:
+        """Dynamic escalating fire rate in Phase 3: shrinks as HP approaches 0%."""
+        # hp_ratio goes from 0.33 down to 0.0 -> urgency goes 0.0 -> 1.0
+        urgency = max(0.0, min(1.0, (0.33 - self.hp_ratio) / 0.33))
+        base = float(self.stats["p3_cooldown_base"])
+        minimum = float(self.stats["p3_cooldown_min"])
+        return base - (base - minimum) * urgency
 
     def _execute_attack(
         self,
         player,
+        playfield: pygame.Rect,
         bullets_out: list[Bullet],
         minions_out: list[Enemy],
     ) -> None:
-        self.animator.set_state("attack", force_reset=True)
         cx, cy = float(self.rect.centerx), float(self.rect.centery)
         aim_angle = math.atan2(player.rect.centery - cy, player.rect.centerx - cx)
 
         if self.phase == 1:
-            self._fire_radial(cx, cy, 8, self.stats["p1_bullet_speed"], bullets_out)
-            self.assets.play_sfx("enemy_shoot")
-            self.radial_angle_offset += math.pi / 8.0
-            self.attack_timer = self.stats["p1_cooldown"]
+            # Phase 1 Human Form: Heavy aimed 2-Heart Pistol shot with 0.45s telegraph
+            self.pistol_telegraph_timer = float(self.stats["p1_telegraph"])
+            self.pistol_aim_angle = aim_angle
+            self.animator.set_state("pistol_shoot", force_reset=True)
+            return
 
-        elif self.phase == 2:
-            if self.pattern_toggle % 2 == 0:
-                self._fire_spread(cx, cy, aim_angle, 3, 0.24, self.stats["p2_bullet_speed"], bullets_out)
+        self.animator.set_state("attack", force_reset=True)
+        if self.phase == 2:
+            step = self.pattern_toggle % 3
+            if step == 0:
+                # Twin Explosive Homing Missiles from shoulder pods!
+                self._fire_missiles(cx, cy, aim_angle, 2, bullets_out)
+                self.assets.play_sfx("boss_missile")
+            elif step == 1:
+                self._fire_spread(cx, cy, aim_angle, 5, 0.20, self.stats["p2_bullet_speed"], bullets_out)
                 self.assets.play_sfx("enemy_shoot")
             else:
                 living_minions = sum(1 for m in minions_out if m.alive and not m.dying)
                 if living_minions == 0:
-                    for offset_x in (-96, 96):
-                        sx = max(96.0, min(settings.SCREEN_WIDTH - 96.0, cx + offset_x))
-                        minions_out.append(Enemy("scout", (sx, cy + 40.0), self.assets))
+                    for offset_x in (-104, 104):
+                        sx = max(playfield.left + 96.0, min(playfield.right - 96.0, cx + offset_x))
+                        minions_out.append(Enemy("scout", (sx, cy + 44.0), self.assets))
                     self.assets.play_sfx("portal_open")
                 else:
-                    self._fire_radial(cx, cy, 6, self.stats["p2_bullet_speed"], bullets_out)
-                    self.assets.play_sfx("enemy_shoot")
-                    self.radial_angle_offset += math.pi / 6.0
+                    self._fire_missiles(cx, cy, aim_angle, 1, bullets_out)
+                    self.assets.play_sfx("boss_missile")
             self.pattern_toggle += 1
             self.attack_timer = self.stats["p2_cooldown"]
 
         else:
-            step = self.pattern_toggle % 3
+            # Phase 3 Overdrive Mech: Escalating radial bursts + missile salvos + dash!
+            step = self.pattern_toggle % 4
             if step == 0:
-                self._fire_radial(cx, cy, 8, self.stats["p3_bullet_speed"], bullets_out)
+                self._fire_radial(cx, cy, 10, self.stats["p3_bullet_speed"], bullets_out)
                 self.assets.play_sfx("enemy_shoot")
                 self.radial_angle_offset += math.pi / 10.0
-                self.attack_timer = self.stats["p3_cooldown"]
+                self.attack_timer = self._get_p3_cooldown()
             elif step == 1:
-                self._fire_spread(cx, cy, aim_angle, 3, 0.22, self.stats["p3_bullet_speed"], bullets_out)
+                self._fire_missiles(cx, cy, aim_angle, 2, bullets_out)
+                self.assets.play_sfx("boss_missile")
+                self.attack_timer = self._get_p3_cooldown()
+            elif step == 2:
+                self._fire_spread(cx, cy, aim_angle, 5, 0.18, self.stats["p3_bullet_speed"], bullets_out)
                 self.assets.play_sfx("enemy_shoot")
-                self.attack_timer = self.stats["p3_cooldown"]
+                self.attack_timer = self._get_p3_cooldown()
             else:
                 dist = max(1.0, math.hypot(player.rect.centerx - cx, player.rect.centery - cy))
                 dx = (player.rect.centerx - cx) / dist
@@ -461,39 +695,82 @@ class JaredianGeneral:
                 self.dash_state = "telegraph"
                 self.dash_timer = self.stats["dash_telegraph"]
                 self.dash_dir = (dx, dy)
-                self.telegraph_end = (cx + dx * 320.0, cy + dy * 320.0)
+                self.telegraph_end = (cx + dx * 340.0, cy + dy * 340.0)
             self.pattern_toggle += 1
 
+    def _fire_missiles(
+        self, cx: float, cy: float, aim_angle: float, count: int, bullets_out: list[Bullet]
+    ) -> None:
+        spd = float(self.stats["p2_missile_speed"]) * (1.15 if self.phase >= 3 else 1.0)
+        dmg = int(self.stats["p2_missile_damage"]) + self._bonus_dmg()
+        offsets = [(-32.0, -22.0), (32.0, -22.0)] if count >= 2 else [(0.0, -24.0)]
+        for idx, (ox, oy) in enumerate(offsets[:count]):
+            spread = (-0.28 if idx == 0 else 0.28) if count >= 2 else 0.0
+            ang = aim_angle + spread
+            bullets_out.append(
+                Bullet(
+                    cx + ox, cy + oy,
+                    math.cos(ang) * spd, math.sin(ang) * spd,
+                    "enemy", self.assets,
+                    damage=dmg,
+                    kind="boss_missile",
+                    rotate_to_vel=True,
+                    homing=True,
+                    explosive_radius=68.0,
+                )
+            )
+
     def _fire_radial(self, cx: float, cy: float, count: int, speed: float, bullets_out: list[Bullet]) -> None:
-        kind = "boss" if self.phase >= 2 else "enemy"
+        dmg = 1 + self._bonus_dmg()
         for i in range(count):
             ang = self.radial_angle_offset + (2.0 * math.pi * i / count)
             bullets_out.append(
-                Bullet(cx, cy, math.cos(ang) * speed, math.sin(ang) * speed, "enemy", self.assets, kind=kind)
+                Bullet(cx, cy, math.cos(ang) * speed, math.sin(ang) * speed, "enemy", self.assets, damage=dmg, kind="boss")
             )
 
     def _fire_spread(
         self, cx: float, cy: float, base_angle: float, count: int, step_rad: float, speed: float, bullets_out: list[Bullet]
     ) -> None:
+        dmg = 1 + self._bonus_dmg()
         half = (count - 1) / 2.0
         for i in range(count):
             ang = base_angle + (i - half) * step_rad
             bullets_out.append(
-                Bullet(cx, cy, math.cos(ang) * speed, math.sin(ang) * speed, "enemy", self.assets, kind="boss")
+                Bullet(cx, cy, math.cos(ang) * speed, math.sin(ang) * speed, "enemy", self.assets, damage=dmg, kind="boss")
             )
 
     def draw_telegraph(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
-        if self.dying or self.dash_state != "telegraph":
+        if self.dying:
             return
-        if int(self.dash_timer * 18.0) % 2 == 0:
+        # Phase 1 Heavy Pistol laser-sight telegraph
+        if self.pistol_telegraph_timer > 0.0:
+            if int(self.pistol_telegraph_timer * 20.0) % 2 == 0:
+                sx = int(self.x) + offset[0]
+                sy = int(self.y) + offset[1]
+                ex = sx + int(math.cos(self.pistol_aim_angle) * 340)
+                ey = sy + int(math.sin(self.pistol_aim_angle) * 340)
+                pygame.draw.line(surface, settings.COLOR_CRIMSON, (sx, sy), (ex, ey), 2)
+        # Phase 3 Mech Dash telegraph
+        if self.dash_state == "telegraph" and int(self.dash_timer * 18.0) % 2 == 0:
             start = (int(self.x) + offset[0], int(self.y) + offset[1])
             end = (int(self.telegraph_end[0]) + offset[0], int(self.telegraph_end[1]) + offset[1])
             pygame.draw.line(surface, settings.COLOR_AMBER, start, end, 5)
 
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
-        shadow = self.assets.shadows["large"]
+        shadow_key = "medium" if self.phase == 1 else "large"
+        shadow = self.assets.shadows[shadow_key]
         s_rect = shadow.get_rect(center=(self.rect.centerx + offset[0], self.rect.bottom + offset[1]))
         surface.blit(shadow, s_rect)
+
+        # Pulsing magenta-gold Groom buff aura ring around Jared!
+        if self.is_groom_buffed and not self.dying:
+            pulse = int(abs(math.sin(self.groom_timer * 8.0)) * 8)
+            aura_w = self.rect.width + 26 + pulse
+            aura_h = 26 + pulse // 2
+            aura = pygame.Rect(0, 0, aura_w, aura_h)
+            aura.center = (self.rect.centerx + offset[0], self.rect.bottom + offset[1])
+            col = settings.COLOR_VIOLET if int(self.groom_timer * 10.0) % 2 == 0 else settings.COLOR_AMBER
+            pygame.draw.ellipse(surface, col, aura, 3)
 
         flash = (self.hit_flash_timer > 0.0) or (
             self.phase_pulse_timer > 0.0 and int(self.phase_pulse_timer * 20.0) % 2 == 0
@@ -502,3 +779,6 @@ class JaredianGeneral:
         draw_rect = img.get_rect(midbottom=(self.rect.centerx + offset[0], self.rect.bottom + 6 + offset[1]))
         surface.blit(img, draw_rect)
 
+        if self.confused and not self.dying:
+            q_surf = self.assets.fonts["heading"].render("?", True, settings.COLOR_AMBER)
+            surface.blit(q_surf, q_surf.get_rect(center=(self.rect.centerx + offset[0], draw_rect.top - 10)))

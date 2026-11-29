@@ -84,28 +84,47 @@ SFX_FILES = {
     "ability_jett": ("ability_jett.wav", 0.52),
     "ability_kanlaon": ("ability_kanlaon.wav", 0.58),
     "meteor_impact": ("meteor_impact.wav", 0.42),
+    # Stage 6 Expansion SFX (Dale, Destructibles, Boss Overhaul & Loot)
+    "shoot_glock": ("shoot_glock.wav", 0.36),
+    "shoot_sniper": ("shoot_sniper.wav", 0.48),
+    "ability_dark_mode": ("ability_dark_mode.wav", 0.50),
+    "crate_break": ("crate_break.wav", 0.44),
+    "barrel_explode": ("barrel_explode.wav", 0.60),
+    "boss_pistol": ("boss_pistol.wav", 0.52),
+    "boss_missile": ("boss_missile.wav", 0.48),
+    "boss_groom": ("boss_groom.wav", 0.58),
+    "boss_talk": ("boss_talk.wav", 0.26),
+    "mask_pickup": ("mask_pickup.wav", 0.65),
 }
 
 # ---------------------------------------------------------------------------
 # Player, Ghost & Combat Tuning
 # ---------------------------------------------------------------------------
 GHOST_SPEED = 275.0                  # px/s ethereal float speed in Lobby
-PLAYER_SPEED = 240.0                 # px/s (diagonal normalized via math.hypot)
-PLAYER_MAX_LIVES = 5
+PLAYER_SPEED = 245.0                 # px/s (diagonal normalized via math.hypot)
+PLAYER_MAX_LIVES = 6                 # Fair survivability against buffed enemies & Boss
 PLAYER_IFRAME_DURATION = 1.0         # Seconds of invulnerability after a hit
 PLAYER_BLINK_INTERVAL = 0.1          # Blink cadence during i-frames
-AUTO_AIM_RANGE = 420.0               # px lock-on range
+AUTO_AIM_RANGE = 440.0               # px lock-on range
 PLAYER_HITBOX_SIZE = (28, 30)        # Forgiving hitbox (~60% of 48x48 sprite)
 
-MIN_SPAWN_CLEARANCE = 180.0          # Minimum px from player spawn for enemies
+MIN_SPAWN_CLEARANCE = 200.0          # Minimum px from player spawn for enemies
 HIT_FLASH_DURATION = 0.08            # Pure white hit-flash duration (seconds)
-MAX_ACTIVE_VFX = 80                  # Performance budget cap for transient VFX
+MAX_ACTIVE_VFX = 90                  # Performance budget cap for transient VFX
 HINT_BANNER_DURATION = 3.5           # Seconds to display 1-line mechanic callout
+
+# Environmental Props Tuning
+CRATE_MAX_HP = 4
+CRATE_HEART_DROP_CHANCE = 0.20
+BARREL_MAX_HP = 2
+BARREL_EXPLODE_RADIUS = 120.0
+BARREL_EXPLODE_DAMAGE = 8
+BARREL_CHAIN_FUSE = 0.12
 
 DEFAULT_CHARACTER = "harold"
 
 # ---------------------------------------------------------------------------
-# Playable Character Roster (Harold, MJ, Bai)
+# Playable Character Roster (Harold, MJ, Bai, Dale)
 # ---------------------------------------------------------------------------
 CHARACTER_CONFIGS = {
     "harold": {
@@ -117,7 +136,7 @@ CHARACTER_CONFIGS = {
         "ability": "npa_call",
         "ability_label": "NPA Call (3 Squad Allies)",
         "sprite_key": "harold",
-        "lobby_tile": (5, 7),
+        "lobby_tile": (5, 5),
     },
     "mj": {
         "name": "MJ",
@@ -128,7 +147,7 @@ CHARACTER_CONFIGS = {
         "ability": "jett",
         "ability_label": "Jett (Blade Storm Dash)",
         "sprite_key": "mj",
-        "lobby_tile": (10, 8),
+        "lobby_tile": (5, 8),
     },
     "bai": {
         "name": "BAI",
@@ -139,7 +158,18 @@ CHARACTER_CONFIGS = {
         "ability": "kanlaon",
         "ability_label": "Kanlaon (Meteor Volcano)",
         "sprite_key": "bai",
-        "lobby_tile": (14, 7),
+        "lobby_tile": (14, 5),
+    },
+    "dale": {
+        "name": "DALE",
+        "title": "Phantom Marksman",
+        "accent": (210, 118, 255),   # Neon-violet/white eyes
+        "weapons": ["glock17", "sniper"],
+        "weapons_label": "Glock 17 + Sniper Rifle",
+        "ability": "dark_mode",
+        "ability_label": "Dark Mode (Stealth +10% DMG)",
+        "sprite_key": "dale",
+        "lobby_tile": (14, 8),
     },
 }
 
@@ -231,6 +261,31 @@ WEAPON_CONFIGS = {
         "sfx": "shoot_ak47",
         "sprite_key": "shotgun",
     },
+    "glock17": {
+        "name": "Glock 17",
+        "type": "ranged",
+        "cooldown": 0.18,
+        "damage": 2.0,
+        "bullet_speed": 640.0,
+        "spread_deg": 1.0,
+        "proj_kind": "pistol",
+        "sfx": "shoot_glock",
+        "sprite_key": "glock17",
+    },
+    "sniper": {
+        "name": "Sniper Rifle",
+        "type": "ranged",
+        "cooldown": 0.75,
+        "damage": 6.0,
+        "bullet_speed": 920.0,
+        "spread_deg": 0.0,
+        "pierce": True,
+        "max_pierce": 3,
+        "recoil": 8.5,
+        "proj_kind": "sniper",
+        "sfx": "shoot_sniper",
+        "sprite_key": "sniper",
+    },
 }
 
 # ---------------------------------------------------------------------------
@@ -267,156 +322,204 @@ ABILITY_CONFIGS = {
         "sfx": "ability_kanlaon",
         "accent": (255, 118, 42),
     },
+    "dark_mode": {
+        "name": "Dark Mode",
+        "cooldown": 13.0,
+        "duration": 6.0,
+        "dmg_mult": 1.10,
+        "sfx": "ability_dark_mode",
+        "accent": (210, 118, 255),
+    },
 }
 
 # ---------------------------------------------------------------------------
 # Soul Knight Sanctuary Lobby Layout (20 cols x 12 rows below 64px HUD)
-# Legend: # = Wall, . = Sanctuary Floor, R = Rug Center, r = Rug Border,
-#         T = Flickering Torch, K = Tactical Console, G = Ghost Spawn
+# Legend: # = Wall, . = Sanctuary Floor, R = Auto-Tiled Royal Carpet Runner,
+#         T = Brazier, K = Holo-Console, W = Weapon Rack, L = Supply Locker,
+#         H = Bookshelf, P = Tech-Plant, 1/2/3 = Wall Banners (Crim/Cyan/Gold),
+#         V = Trophy Pedestal (Jared's Mask), G = Ghost Spawn
 # ---------------------------------------------------------------------------
 LOBBY_GRID = [
     "####################",
-    "#..T....rrrr....T..#",
+    "#T1H.2..RRRR..2.V3T#",
+    "#P......RRRR......P#",
+    "#W......RRRR......W#",
     "#.......RRRR.......#",
-    "#..K....RRRR....K..#",
+    "#K......RRRR......K#",
     "#.......RRRR.......#",
-    "#....rrrRRRRrrr....#",
-    "#....RRRRRRRRRR....#",
-    "#....RRRRRRRRRR....#",
-    "#....RRRRRRRRRR....#",
-    "#..T.rrrGrrr.T.....#",
-    "#..................#",
+    "#L......RRRR......L#",
+    "#.......RRRR.......#",
+    "#T......RGRR......T#",
+    "#H..P...RRRR...P..H#",
     "####################",
 ]
 
 # ---------------------------------------------------------------------------
-# Enemy Roster Stats (Enemy Roster.md)
+# Enemy Roster Stats (Buffed Challenge Tuning)
 # ---------------------------------------------------------------------------
 ENEMY_STATS = {
     "scout": {
         "name": "Jaredian Scout",
-        "hp": 2,
-        "speed": 95.0,
+        "hp": 5,
+        "speed": 115.0,
+        "damage": 1,
         "behavior": "chase",
         "hitbox": (28, 30),
         "sprite_key": "scout",
     },
     "trooper": {
         "name": "Jaredian Trooper",
-        "hp": 3,
-        "speed": 80.0,
+        "hp": 7,
+        "speed": 88.0,
+        "damage": 1,
         "behavior": "ranged",
         "hitbox": (28, 32),
         "sprite_key": "trooper",
         "preferred_min": 185.0,
-        "preferred_max": 290.0,
-        "fire_cooldown": 1.65,
-        "telegraph_time": 0.32,
-        "bullet_speed": 265.0,
+        "preferred_max": 295.0,
+        "fire_cooldown": 1.35,
+        "telegraph_time": 0.28,
+        "bullet_speed": 295.0,
     },
     "guard": {
         "name": "Jaredian Guard",
-        "hp": 4,
-        "speed": 110.0,
-        "chase_speed": 145.0,
+        "hp": 10,
+        "speed": 118.0,
+        "chase_speed": 162.0,
+        "damage": 1,
         "behavior": "patrol",
         "hitbox": (30, 34),
         "sprite_key": "guard",
-        "detect_range": 220.0,
-        "fire_cooldown": 1.45,
-        "telegraph_time": 0.28,
-        "bullet_speed": 285.0,
+        "detect_range": 265.0,
+        "fire_cooldown": 1.30,
+        "burst_count": 2,
+        "burst_interval": 0.14,
+        "telegraph_time": 0.25,
+        "bullet_speed": 310.0,
     },
     "brute": {
         "name": "Jaredian Brute",
-        "hp": 7,
-        "speed": 75.0,
-        "dash_speed": 340.0,
+        "hp": 16,
+        "speed": 82.0,
+        "dash_speed": 375.0,
+        "damage": 2,  # Charge deals 2 Hearts!
         "behavior": "charger",
         "hitbox": (44, 48),
         "sprite_key": "brute",
-        "charge_range": 360.0,
-        "telegraph_time": 0.65,
+        "charge_range": 400.0,
+        "telegraph_time": 0.60,
         "dash_duration": 0.55,
-        "dash_cooldown": 2.1,
+        "dash_cooldown": 1.85,
     },
 }
 
 # ---------------------------------------------------------------------------
-# Jaredian General Boss Stats (Boss Fight Design.md)
+# Jaredian General Boss Stats (3-Phase Overhaul: Human -> Mech -> Overdrive)
 # ---------------------------------------------------------------------------
 BOSS_STATS = {
     "name": "JAREDIAN GENERAL",
-    "max_hp": 60,
-    "hitbox": (64, 70),
-    "p1_speed": 105.0,
-    "p2_speed": 145.0,
-    "p3_speed": 170.0,
-    "p1_cooldown": 1.8,
-    "p2_cooldown": 1.35,
-    "p3_cooldown": 1.0,
-    "p1_bullet_speed": 245.0,
-    "p2_bullet_speed": 285.0,
-    "p3_bullet_speed": 315.0,
-    "dash_speed": 390.0,
-    "dash_telegraph": 0.65,
+    "max_hp": 220,
+    "hitbox_human": (44, 50),
+    "hitbox_mech": (68, 74),
+    "hitbox": (44, 50),
+    # Phase 1: Human Form (Heavy aimed Pistol dealing 2 Hearts!)
+    "p1_speed": 135.0,
+    "p1_cooldown": 1.45,
+    "p1_telegraph": 0.45,
+    "p1_pistol_damage": 2,
+    "p1_bullet_speed": 395.0,
+    # Phase 2: Battle Mech (Explosive Missiles + Spread Volleys)
+    "p2_speed": 150.0,
+    "p2_cooldown": 1.30,
+    "p2_missile_damage": 2,
+    "p2_missile_speed": 265.0,
+    "p2_bullet_speed": 300.0,
+    # Phase 3: Overdrive Mech (+35% move speed, +40% attack speed, escalating fire rate)
+    "p3_speed": 202.0,
+    "p3_cooldown_base": 0.86,
+    "p3_cooldown_min": 0.48,
+    "p3_bullet_speed": 345.0,
+    # Mech Dash
+    "dash_speed": 415.0,
+    "dash_telegraph": 0.60,
     "dash_duration": 0.55,
-    "dash_recovery": 0.70,
+    "dash_recovery": 0.55,
+    # Signature Boss Ability: "Groom"
+    "groom_cooldown": 18.0,
+    "groom_max_casts": 3,
+    "groom_heal": 25,
+    "groom_duration": 15.0,
+    "groom_speed_mult": 1.35,
+    "groom_bonus_dmg": 1,
 }
 
 # ---------------------------------------------------------------------------
-# Data-Driven Campaign Levels (Levels 1-5)
-# Every map_grid is strictly 20 columns x 12 rows.
+# Data-Driven Extended Scrolling Campaign Levels (Levels 1-5)
+# Legend: # Wall, . Floor, C Pillar/Indestructible Cover, M Animated Machinery,
+#         B Destructible Crate, X Explosive Barrel, ^ Spikes, P Player Spawn,
+#         S Enemy Spawn, E Exit Portal
 # ---------------------------------------------------------------------------
 LEVEL_CONFIGS = {
     1: {
         "name": "Outpost Entry",
-        "subtitle": "Clear the Jaredian Scouts",
-        "mechanic_tag": "AUTO-AIM",
-        "mechanic_hint": "Move: WASD  |  Fire: SPACE/LMB  |  Switch Weapon: Q/RMB  |  Ability: E/SHIFT",
+        "subtitle": "Breach the Outer Sector",
+        "mechanic_tag": "SCROLLING",
+        "mechanic_hint": "Move: WASD | Fire: SPACE/LMB | Swap: Q/RMB | Ability: E/SHIFT | Shoot Red Barrels!",
         "tile_theme": "outpost",
         "map_grid": [
-            "####################",
-            "#..................#",
-            "#..P...............#",
-            "#..................#",
-            "#............S.....#",
-            "#..................#",
-            "#........S......S..#",
-            "#..................#",
-            "#.............S....#",
-            "#..........E.......#",
-            "#..................#",
-            "####################",
+            "##########################",
+            "#........................#",
+            "#..P......B....M.........#",
+            "#.........B.......S......#",
+            "#.....M......X...........#",
+            "#.................B..S...#",
+            "#..B........M............#",
+            "#.......B.......X........#",
+            "#............S...........#",
+            "#.....X..........M...B...#",
+            "#...........B............#",
+            "#......S.........S.......#",
+            "#..............X.....E...#",
+            "#.........M..............#",
+            "#........................#",
+            "##########################",
         ],
         "waves": [
-            [{"type": "scout", "count": 4}],
+            [{"type": "scout", "count": 5}],
+            [{"type": "scout", "count": 3}, {"type": "trooper", "count": 2}],
         ],
         "trap_cycle": None,
     },
     2: {
         "name": "Barricade Hall",
-        "subtitle": "Use Cover Against Troopers",
-        "mechanic_tag": "COVER",
-        "mechanic_hint": "NEW: Crates block enemy fire — peek and shoot from cover!",
+        "subtitle": "Flank Through Supply Bays",
+        "mechanic_tag": "DESTRUCTIBLES",
+        "mechanic_hint": "TIP: Crates drop Hearts when broken — Red Barrels chain-explode!",
         "tile_theme": "barricade",
         "map_grid": [
-            "####################",
-            "#..................#",
-            "#..P...............#",
-            "#.....CC....CC.....#",
-            "#...............S..#",
-            "#..........S.......#",
-            "#.....CC....CC.....#",
-            "#...............S..#",
-            "#...........S......#",
-            "#................E.#",
-            "#..................#",
-            "####################",
+            "############################",
+            "#..........................#",
+            "#..P....B....M........S....#",
+            "#.......B.......CC.........#",
+            "#....M.....X........B......#",
+            "#.............S.....B..M...#",
+            "#...CC....B......X.........#",
+            "#.........B................#",
+            "#.............M.....CC.....#",
+            "#....X.....S...............#",
+            "#...............B.....S....#",
+            "#...M....CC.....B..X.......#",
+            "#..........................#",
+            "#.......B......S...........#",
+            "#..............M......E....#",
+            "#....S.........B...........#",
+            "#..........................#",
+            "############################",
         ],
         "waves": [
-            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 2}],
             [{"type": "scout", "count": 2}, {"type": "trooper", "count": 3}],
+            [{"type": "scout", "count": 3}, {"type": "trooper", "count": 2}],
+            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 2}],
         ],
         "trap_cycle": None,
     },
@@ -424,51 +527,67 @@ LEVEL_CONFIGS = {
         "name": "Patrol Corridor",
         "subtitle": "Outmaneuver Jaredian Guards",
         "mechanic_tag": "PATROLS",
-        "mechanic_hint": "NEW: Jaredian Guards patrol lanes and aggro at close range!",
+        "mechanic_hint": "WARNING: Guards fire 2-round bursts and pursue aggressively!",
         "tile_theme": "corridor",
         "map_grid": [
-            "####################",
-            "#..................#",
-            "#..P.......S.......#",
-            "#...CCC......CCC...#",
-            "#..................#",
-            "#..........S....S..#",
-            "#..................#",
-            "#...CCC......CCC...#",
-            "#.........S........#",
-            "#................E.#",
-            "#..................#",
-            "####################",
+            "##############################",
+            "#............................#",
+            "#..P.......M........S........#",
+            "#.....CCC......B..X....CCC...#",
+            "#..............B.............#",
+            "#...B.....S..........M....S..#",
+            "#...B.......X................#",
+            "#.....CCC......M.......CCC...#",
+            "#...................B........#",
+            "#........M.....S....B..X.....#",
+            "#....X.......................#",
+            "#.....CCC....B......CCC......#",
+            "#............B....S..........#",
+            "#.......S...........M.....E..#",
+            "#.............X..............#",
+            "#....M..............B........#",
+            "#............................#",
+            "##############################",
         ],
         "waves": [
-            [{"type": "guard", "count": 2}, {"type": "trooper", "count": 2}],
+            [{"type": "guard", "count": 2}, {"type": "trooper", "count": 3}],
+            [{"type": "guard", "count": 3}, {"type": "trooper", "count": 2}, {"type": "scout", "count": 1}],
             [{"type": "guard", "count": 3}, {"type": "trooper", "count": 2}],
         ],
         "trap_cycle": None,
     },
     4: {
         "name": "Hazard Vault",
-        "subtitle": "Watch the Timed Floor Spikes",
+        "subtitle": "Navigate Traps & Reactor Core",
         "mechanic_tag": "TRAPS",
-        "mechanic_hint": "NEW: Amber warning means floor spikes are about to trigger!",
+        "mechanic_hint": "DANGER: Timed floor spikes & explosive reactor barrels ahead!",
         "tile_theme": "vault",
         "map_grid": [
-            "####################",
-            "#..................#",
-            "#..P...............#",
-            "#.....C..^^..C.....#",
-            "#..........S....S..#",
-            "#.....^^....^^.....#",
-            "#..................#",
-            "#.....C..^^..C.....#",
-            "#..........S....S..#",
-            "#................E.#",
-            "#..................#",
-            "####################",
+            "################################",
+            "#..............................#",
+            "#..P......B.......M.......S....#",
+            "#......C..^^..C.......C..^^..C.#",
+            "#.............B...X............#",
+            "#....M...^^.......S....^^..M...#",
+            "#......................B.......#",
+            "#......C..^^..C...X....C..^^...#",
+            "#...........S..................#",
+            "#....B........M........S....B..#",
+            "#....B...X.............X....B..#",
+            "#......C..^^..C........C..^^...#",
+            "#................S.............#",
+            "#....M......B........M.........#",
+            "#...........B....^^......S.....#",
+            "#......C.........^^...C........#",
+            "#.............X...........E....#",
+            "#.........S.........B..........#",
+            "#..............................#",
+            "################################",
         ],
         "waves": [
-            [{"type": "trooper", "count": 3}, {"type": "guard", "count": 2}],
-            [{"type": "trooper", "count": 2}, {"type": "guard", "count": 3}],
+            [{"type": "trooper", "count": 3}, {"type": "guard", "count": 3}],
+            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 2}, {"type": "guard", "count": 2}],
+            [{"type": "trooper", "count": 2}, {"type": "guard", "count": 3}, {"type": "brute", "count": 1}],
         ],
         "trap_cycle": {"safe": 2.0, "telegraph": 0.6, "active": 1.2},
     },
@@ -476,44 +595,57 @@ LEVEL_CONFIGS = {
         "name": "Command Gate",
         "subtitle": "Survive the Brute Gauntlet",
         "mechanic_tag": "GAUNTLET",
-        "mechanic_hint": "FINAL GATE: Watch for Brute charge lines — clear to unlock the General!",
+        "mechanic_hint": "FINAL GATE: Brute charges deal 2 Hearts — clear to face the General!",
         "tile_theme": "command",
         "map_grid": [
-            "####################",
-            "#..................#",
-            "#..P...............#",
-            "#.....C......C.....#",
-            "#........^^.....S..#",
-            "#............S.....#",
-            "#........^^........#",
-            "#.....C......C.....#",
-            "#...........S...S..#",
-            "#................E.#",
-            "#..................#",
-            "####################",
+            "##################################",
+            "#................................#",
+            "#..P......B.......M.........S....#",
+            "#.....C......X........C..........#",
+            "#........^^.....S........^^..B...#",
+            "#....M.......B........M......B...#",
+            "#............B..X................#",
+            "#.....C......^^.......C.....S....#",
+            "#.................S..............#",
+            "#....B....M.............X...M....#",
+            "#....B.........^^................#",
+            "#.....C........^^.....C.....B....#",
+            "#...........S...............B....#",
+            "#....M......X.........M..........#",
+            "#...............^^.........S.....#",
+            "#.....C....B..........C..........#",
+            "#..........B....X...........E....#",
+            "#.......S...........S............#",
+            "#................................#",
+            "##################################",
         ],
         "waves": [
-            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 2}, {"type": "brute", "count": 1}],
-            [{"type": "guard", "count": 2}, {"type": "trooper", "count": 2}, {"type": "brute", "count": 1}],
+            [{"type": "scout", "count": 2}, {"type": "trooper", "count": 3}, {"type": "brute", "count": 1}],
+            [{"type": "guard", "count": 3}, {"type": "trooper", "count": 2}, {"type": "brute", "count": 1}],
             [{"type": "scout", "count": 2}, {"type": "guard", "count": 2}, {"type": "brute", "count": 2}],
+            [{"type": "trooper", "count": 2}, {"type": "guard", "count": 2}, {"type": "brute", "count": 2}],
         ],
         "trap_cycle": {"safe": 2.2, "telegraph": 0.6, "active": 1.1},
     },
 }
 
-# Symmetrical 20x12 Command Chamber for the Jaredian General Boss Fight
+# Extended 24x16 Symmetrical Command Chamber for the Jaredian General Boss Fight
 BOSS_ARENA_GRID = [
-    "####################",
-    "#..................#",
-    "#..................#",
-    "#...C..........C...#",
-    "#..................#",
-    "#..................#",
-    "#..................#",
-    "#...C..........C...#",
-    "#..................#",
-    "#.........P........#",
-    "#..................#",
-    "####################",
+    "########################",
+    "#......................#",
+    "#..M................M..#",
+    "#......................#",
+    "#....C.....B..B.....C..#",
+    "#.......X........X.....#",
+    "#......................#",
+    "#..B.......M..M.....B..#",
+    "#......................#",
+    "#.......X........X.....#",
+    "#....C.....B..B.....C..#",
+    "#......................#",
+    "#..M.......P........M..#",
+    "#......................#",
+    "#......................#",
+    "########################",
 ]
 

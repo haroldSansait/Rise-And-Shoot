@@ -79,6 +79,26 @@ class Player:
     def secondary_weapon_key(self) -> str:
         return self.weapon_keys[1 - self.weapon_slot]
 
+    @property
+    def is_invisible(self) -> bool:
+        """True while Dale's Dark Mode stealth cloak is active."""
+        return self.ability_key == "dark_mode" and self.ability_active_timer > 0.0
+
+    @property
+    def damage_multiplier(self) -> float:
+        """Return active weapon damage multiplier (+10% during Dale's Dark Mode)."""
+        if self.is_invisible:
+            return float(self.ability_cfg.get("dmg_mult", 1.10))
+        return 1.0
+
+    def heal(self, amount: int = 1) -> bool:
+        """Restore hearts up to max_lives. Returns True if any heart was restored."""
+        if self.lives >= self.max_lives or self.lives <= 0:
+            return False
+        self.lives = min(self.max_lives, self.lives + amount)
+        self.assets.play_sfx("ui_select")
+        return True
+
     # -----------------------------------------------------------------------
     # Weapons, Abilities & Damage
     # -----------------------------------------------------------------------
@@ -112,6 +132,9 @@ class Player:
             abilities.spawn_jett(self, playfield, vfx_out)
         elif self.ability_key == "kanlaon":
             abilities.spawn_kanlaon(self, playfield, vfx_out)
+        elif self.ability_key == "dark_mode":
+            if len(vfx_out) < settings.MAX_ACTIVE_VFX:
+                vfx_out.append(OneShotVFX(self.x, self.y, "deflect", self.assets))
         return True
 
     def find_auto_aim_target(self, targets: list) -> object | None:
@@ -283,17 +306,22 @@ class Player:
         mx = self.rect.centerx + math.cos(ang) * 22.0
         my = self.rect.centery + math.sin(ang) * 22.0
 
+        dmg = round(float(w_cfg["damage"]) * self.damage_multiplier, 2)
         bullets_out.append(
             Bullet(
                 mx, my, vx, vy, "player", self.assets,
-                damage=w_cfg["damage"], kind=w_cfg["proj_kind"], rotate_to_vel=True,
+                damage=dmg,
+                kind=w_cfg["proj_kind"],
+                pierce=w_cfg.get("pierce", False),
+                max_pierce=w_cfg.get("max_pierce", 0),
+                rotate_to_vel=True,
             )
         )
         if len(vfx_out) < settings.MAX_ACTIVE_VFX:
             vfx_out.append(OneShotVFX(mx, my, "muzzle", self.assets))
         self.assets.play_sfx(w_cfg["sfx"])
         self.muzzle_flash_timer = 0.08
-        self.recoil_offset = 4.5
+        self.recoil_offset = float(w_cfg.get("recoil", 4.5))
         self.attack_anim_timer = 0.14
         self.animator.set_state("attack", force_reset=True)
 
@@ -400,15 +428,22 @@ class Player:
     # Rendering (Entity Sprite + Held Weapon + Loadout HUD Plate)
     # -----------------------------------------------------------------------
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
-        shadow = self.assets.shadows["small"]
-        s_rect = shadow.get_rect(center=(self.rect.centerx + offset[0], self.rect.bottom + offset[1]))
-        surface.blit(shadow, s_rect)
+        stealth = self.is_invisible
+        if not stealth:
+            shadow = self.assets.shadows["small"]
+            s_rect = shadow.get_rect(center=(self.rect.centerx + offset[0], self.rect.bottom + offset[1]))
+            surface.blit(shadow, s_rect)
+        else:
+            # Subtle dark-violet stealth shimmer ring at feet
+            shimmer = pygame.Rect(0, 0, 38, 14)
+            shimmer.center = (self.rect.centerx + offset[0], self.rect.bottom + offset[1])
+            pygame.draw.ellipse(surface, (186, 98, 255), shimmer, 1)
 
         if self.invuln_timer > 0.0 and self.hit_flash_timer <= 0.0:
             if int(self.invuln_timer / settings.PLAYER_BLINK_INTERVAL) % 2 == 0:
                 return
 
-        img = self.animator.get_image(flash=(self.hit_flash_timer > 0.0))
+        img = self.animator.get_image(flash=(self.hit_flash_timer > 0.0), stealth=stealth)
         draw_rect = img.get_rect(midbottom=(self.rect.centerx + offset[0], self.rect.bottom + 4 + offset[1]))
         surface.blit(img, draw_rect)
 
@@ -422,6 +457,7 @@ class Player:
             firing=(self.muzzle_flash_timer > 0.0),
             offset=offset,
             recoil=self.recoil_offset,
+            stealth=stealth,
         )
 
     def draw_loadout_hud(self, surface: pygame.Surface) -> None:

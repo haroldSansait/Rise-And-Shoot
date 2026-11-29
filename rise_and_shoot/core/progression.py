@@ -19,6 +19,11 @@ class ProgressionState:
         self.unlocked = [True, False, False, False, False]
         self.cleared = [False, False, False, False, False]
         self.boss_unlocked = False
+        self.has_jareds_mask = False
+
+    def claim_jareds_mask(self) -> None:
+        """Record that the player defeated Jaredian General and claimed Jared's Mask."""
+        self.has_jareds_mask = True
 
     def finish_level(self, n: int) -> None:
         """Mark level n (1..5) cleared and unlock level n+1 (or Boss after Level 5)."""

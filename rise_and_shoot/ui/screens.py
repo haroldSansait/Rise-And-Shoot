@@ -188,7 +188,7 @@ class GameOverScreen(_OverlayMenu):
 
 
 class VictoryScreen(_OverlayMenu):
-    """Triggered when the Jaredian General is defeated."""
+    """Triggered when the Jaredian General is defeated and Jared's Mask is claimed."""
 
     def __init__(self, assets) -> None:
         super().__init__(
@@ -201,16 +201,40 @@ class VictoryScreen(_OverlayMenu):
             veil_rgba=(12, 22, 36, 212),
             accent_color=settings.COLOR_AMBER,
         )
+        # Slightly taller panel so the Jared's Mask trophy badge fits cleanly above the button
+        cx = settings.SCREEN_WIDTH // 2
+        cy = settings.SCREEN_HEIGHT // 2
+        self._panel_rect = pygame.Rect(0, 0, 530, 354)
+        self._panel_rect.center = (cx, cy)
+        self._button_rects[0].center = (cx, self._panel_rect.bottom - 76)
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def draw(self, surface: pygame.Surface, has_jareds_mask: bool = True) -> None:
         super().draw(surface)
+        cx = self._panel_rect.centerx
+
+        # Glowing "LOOT OBTAINED: JARED'S MASK" trophy callout badge
+        if has_jareds_mask:
+            badge_rect = pygame.Rect(0, 0, 390, 62)
+            badge_rect.center = (cx, self._panel_rect.top + 166)
+            pygame.draw.rect(surface, (28, 22, 36), badge_rect)
+            pygame.draw.rect(surface, settings.COLOR_AMBER, badge_rect, 2)
+
+            frames = self.assets.jareds_mask_frames
+            m_img = frames[int(self.timer * 6.0) % len(frames)]
+            surface.blit(m_img, m_img.get_rect(midleft=(badge_rect.x + 14, badge_rect.centery)))
+
+            l1 = self.assets.fonts["hud"].render("LOOT OBTAINED: JARED'S MASK", True, settings.COLOR_AMBER)
+            l2 = self.assets.fonts["small"].render("Now displayed on the Sanctuary Lobby Trophy Stand!", True, settings.COLOR_CYAN)
+            surface.blit(l1, (badge_rect.x + 70, badge_rect.y + 10))
+            surface.blit(l2, (badge_rect.x + 70, badge_rect.y + 35))
+
         credits_txt = self.assets.fonts["small"].render(
-            "INVASION ENDED  //  All unlocks preserved in Level Select",
+            "INVASION ENDED  //  All unlocks & trophy preserved in session",
             True,
             settings.COLOR_CYAN,
         )
         surface.blit(
             credits_txt,
-            credits_txt.get_rect(center=(self._panel_rect.centerx, self._panel_rect.bottom - 22)),
+            credits_txt.get_rect(center=(cx, self._panel_rect.bottom - 22)),
         )
 

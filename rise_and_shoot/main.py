@@ -273,6 +273,7 @@ def main() -> None:
         elif state == "BOSS_FIGHT" and active_boss is not None:
             outcome = active_boss.update(dt, keys, mouse_pos=logical_mouse)
             if outcome == "victory":
+                progression.claim_jareds_mask()
                 victory_screen.reset()
                 assets.play_sfx("victory")
                 state = "VICTORY"
@@ -296,7 +297,7 @@ def main() -> None:
             main_menu.draw(logical_surface)
 
         elif state == "LOBBY":
-            lobby.draw(logical_surface)
+            lobby.draw(logical_surface, has_jareds_mask=progression.has_jareds_mask)
 
         elif state == "LEVEL_SELECT":
             level_select.draw(logical_surface, progression, selected_char=get_active_character())
@@ -324,7 +325,7 @@ def main() -> None:
         elif state == "VICTORY":
             if active_boss is not None:
                 active_boss.draw(logical_surface)
-            victory_screen.draw(logical_surface)
+            victory_screen.draw(logical_surface, has_jareds_mask=progression.has_jareds_mask)
 
         # Crisp nearest-neighbor scale onto actual display window with dark 3:2 letterboxing
         display.fill(settings.COLOR_OUTLINE)

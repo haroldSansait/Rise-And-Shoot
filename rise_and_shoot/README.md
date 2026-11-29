@@ -3,7 +3,7 @@
 **Genre:** 2D Top-Down Dungeon Shooter (*Soul Knight*-inspired)  
 **Tech Stack:** Python 3 + `pygame` (standard library only at runtime)
 
-Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of three unique defenders (**Harold**, **MJ**, or **Bai**), step through the Sector Portal, and battle waves of humanoid Jaredians across five chambers to unlock and overthrow the **Jaredian General**.
+Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of four unique defenders (**Harold**, **MJ**, **Bai**, or **Dale**), step through the Sector Portal, and battle waves of humanoid Jaredians across five extended scrolling chambers to unlock and overthrow the **Jaredian General** and claim **Jared's Mask**.
 
 ---
 
@@ -49,19 +49,20 @@ Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of three uni
 | **Harold** | Amber-Gold | **Pistol** — crisp, zero-spread sidearm (`0.22s`, `1` dmg) | **AK-47** — high-rate automatic rifle (`0.11s`, `1` dmg, `±7°` spread) | **NPA Call** (`12s` CD, `9s`) — summons **3 Red-Bandana Soldiers** carrying randomized weapons (`Pistol`, `AK-47`, or `Scatter Shotgun`) |
 | **MJ** | Ice-Cyan | **Vandal** — high-impact precision rifle (`0.24s`, `2` dmg) | **Karambit** — wide cyan melee slash (`0.26s`, `2` dmg) that **destroys incoming enemy bullets** | **Jett** (`11s` CD, `7.5s`) — summons **Jett**, who wind-dashes across the arena firing bursts of piercing cyan **Blade Storm kunai** (`2` dmg each) |
 | **Bai** | Fiery-Orange | **Bisaya Gun (M16)** — tight 3-round burst assault rifle (`0.42s` cycle, `3x1` dmg) | **Hands Melee** — rapid knockback fist combo (`0.22s`, `2` dmg) that **deflects incoming enemy bullets** | **Kanlaon** (`13s` CD, `7.5s`) — summons an erupting **Mt. Kanlaon** volcano that rains flaming AoE meteors (`3` dmg, player-safe) |
+| **Dale** | Neon-Violet | **Glock 17** — fast, crisp tactical sidearm (`0.18s`, `2` dmg) | **Sniper Rifle** — high-velocity precision rifle (`0.75s`, `6` dmg) that **pierces up to 3 enemies** | **Dark Mode** (`13s` CD, `6.0s`) — **true stealth invisibility** (enemies lose aggro while Dale shoots freely with **+10% damage** and reduced sprite opacity) |
 
 ---
 
-## Campaign Overview (5 Levels + Final Boss)
+## Campaign Overview (5 Extended Scrolling Levels + Final Boss)
 
-All five chambers run through a single reusable `Level` engine (`scenes/level.py`) driven by `LEVEL_CONFIGS` in `core/settings.py`. Clearing a level's Exit Portal unlocks the next level in `Level Select`:
+All five extended scrolling chambers run through a single reusable `Level` engine (`scenes/level.py`) with a smooth clamped 2D `Camera` (`core/camera.py`), animated industrial machineries, destructible crates (`+1 Heart` drop chance), and chain-reacting explosive barrels:
 
-1. **Level 1 — Outpost Entry:** Open arena introducing movement, auto-aim / manual aim, weapon switching, abilities, and melee Jaredian Scouts.
-2. **Level 2 — Barricade Hall:** Introduces solid cover crates that block projectiles and ranged Jaredian Troopers.
-3. **Level 3 — Patrol Corridor:** Adds patrolling Jaredian Guards with proximity aggro inside structured lanes.
-4. **Level 4 — Hazard Vault:** Introduces `dt`-timed floor spike traps (`Safe -> Amber Telegraph -> Active`).
-5. **Level 5 — Command Gate:** Multi-wave gauntlet combining cover, hazards, ranged enemies, and charging Jaredian Brutes. Clearing Level 5 unlocks the Final Boss.
-6. **Final Boss — Jaredian General:** 3-phase boss encounter in a symmetrical command chamber with a top `pygame.draw.rect` health bar, Phase 2 enraged palette shift, and Phase 3 combined attack patterns with white hit-flash feedback.
+1. **Level 1 — Outpost Entry (`26x16`):** Extended sector introducing scrolling combat, destructible crates, explosive barrels, and Jaredian Scouts & Troopers.
+2. **Level 2 — Barricade Hall (`28x18`):** Multi-wave supply bay with flanking corridors, cover clusters, and explosive chain reactions.
+3. **Level 3 — Patrol Corridor (`30x18`):** Structured lanes patrolled by 2-round-burst Jaredian Guards and Troopers.
+4. **Level 4 — Hazard Vault (`32x20`):** Timed floor spike traps (`Safe -> Amber Telegraph -> Active`) combined with reactor barrels and Brutes.
+5. **Level 5 — Command Gate (`34x20`):** 4-wave gauntlet featuring charging Jaredian Brutes (`2` Hearts charge damage). Clearing Level 5 unlocks the Final Boss.
+6. **Final Boss — Jaredian General (`24x16` Command Chamber):** Opens with an animated **Intro Cutscene** (`"What can you offer?"` -> `"It's time to rise and shine, my love."`), then transitions across **3 phases**: Phase 1 **Human Form** (heavy 2-Heart aimed Pistol) -> Phase 2 **Battle Mech** (with Jared visible inside the open cockpit firing homing Explosive Missiles) -> Phase 3 **Overdrive Mech** (+35% speed, +40% fire rate, escalating attacks), plus his **"Groom"** heal & 15s DMG/SPD buff. Defeating him drops **Jared's Mask**, which is displayed on the Sanctuary Lobby Trophy Stand!
 
 ---
 
@@ -75,7 +76,8 @@ rise_and_shoot/
 │   ├── __init__.py
 │   ├── settings.py            # Constants, palettes, weapon/ability/enemy stats, LEVEL_CONFIGS, LOBBY_GRID
 │   ├── assets.py              # AssetManager, SpriteAnimator, root-relative SFX & sprite loader
-│   └── progression.py         # ProgressionState (canonical Level Lock Rule)
+│   ├── camera.py              # Smooth clamped 2D scrolling Camera & world-space mouse conversion
+│   └── progression.py         # ProgressionState (canonical Level Lock Rule & Jared's Mask trophy)
 ├── entities/
 │   ├── __init__.py
 │   ├── player.py              # Player movement, collision, 2-slot weapons, auto-aim/mouse-aim, melee
@@ -100,4 +102,4 @@ rise_and_shoot/
 
 ## Asset Credits
 
-All sprite sheets, weapon sprites, summons, dungeon/lobby tilesets, and VFX are original team pixel art baked via `tools/generate_assets.py`. All 25 SFX are imported and trimmed into `assets/sfx/` via `tools/import_sfx.py`. See `assets/CREDITS.txt` for the complete asset register.
+All sprite sheets, weapon sprites, summons, dungeon/lobby tilesets, and VFX are original team pixel art baked via `tools/generate_assets.py`. All 35 SFX are imported and trimmed into `assets/sfx/` via `tools/import_sfx.py`. See `assets/CREDITS.txt` for the complete asset register.

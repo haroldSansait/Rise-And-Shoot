@@ -9,6 +9,7 @@ are original pixel art generated offline via tools/generate_assets.py.
 - assets/sprites/harold_sheet.png
 - assets/sprites/mj_sheet.png
 - assets/sprites/bai_sheet.png
+- assets/sprites/dale_sheet.png
 - assets/sprites/weapons.png
 - assets/sprites/summon_npa_soldier.png
 - assets/sprites/summon_jett.png
@@ -18,19 +19,23 @@ are original pixel art generated offline via tools/generate_assets.py.
 - assets/sprites/jaredian_trooper.png
 - assets/sprites/jaredian_guard.png
 - assets/sprites/jaredian_brute.png
-- assets/sprites/jaredian_general_p1.png
+- assets/sprites/jared_human_sheet.png
 - assets/sprites/jaredian_general_p2.png
+- assets/sprites/jaredian_general_p3.png
+- assets/sprites/jared_cutscene_sheet.png
+- assets/sprites/jareds_mask.png
 - assets/tiles/dungeon_tileset.png
+- assets/tiles/dungeon_props.png
 - assets/tiles/lobby_tileset.png
 - assets/vfx/projectiles.png
 - assets/vfx/effects.png
 - assets/vfx/ability_vfx.png
-  Author: Rise and Shoot Team (Original Art via tools/generate_assets.py)
+  Author: Gemini (Original Art via tools/generate_assets.py)
   License: Original Team Asset (CC0)
   Source: In-house
 
 [AUDIO / SFX]
-All 25 SFX below were imported from the team's local RPG_Pixel_SFX pack
+All 35 SFX below were imported from the team's local RPG_Pixel_SFX pack
 (trimmed and converted to 44.1kHz 16-bit stereo PCM via tools/import_sfx.py;
 no README/LICENSE file was present inside RPG_Pixel_SFX).
 
@@ -134,4 +139,45 @@ no README/LICENSE file was present inside RPG_Pixel_SFX).
 
 - assets/sfx/meteor_impact.wav
   Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Pyro Burst_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+-- Expansion 10 SFX (Dale, Destructibles, Boss Rework & Mask Loot) --
+- assets/sfx/shoot_glock.wav
+  Original Source File: RPG_Pixel_SFX/DSGNMisc_PROJECTILE-Laser Shot_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/shoot_sniper.wav
+  Original Source File: RPG_Pixel_SFX/DSGNMisc_SKILL IMPACT-Mecha Black Laser_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/ability_dark_mode.wav
+  Original Source File: RPG_Pixel_SFX/WHSH_MOVEMENT-Phase Sweeps_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/crate_break.wav
+  Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Crunchy Burst_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/barrel_explode.wav
+  Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Mecha Engine Blast_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/boss_pistol.wav
+  Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Laser Impact_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/boss_missile.wav
+  Original Source File: RPG_Pixel_SFX/DSGNMisc_PROJECTILE-High Whoosh_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/boss_groom.wav
+  Original Source File: RPG_Pixel_SFX/MAGSpel_CAST-High Powering Up_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/boss_talk.wav
+  Original Source File: RPG_Pixel_SFX/DSGNTonl_INTERFACE-Tonal Click_HY_PC-001.wav
+  Author & License: [VERIFY PACK AUTHOR & LICENSE]
+
+- assets/sfx/mask_pickup.wav
+  Original Source File: RPG_Pixel_SFX/MAGAngl_BUFF-Buff Pickup_HY_PC-001.wav
   Author & License: [VERIFY PACK AUTHOR & LICENSE]

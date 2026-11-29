@@ -1,10 +1,9 @@
 """
 Single reusable Level engine for Campaign Levels 1-5 in Rise and Shoot.
 
-ZERO copy-pasted level classes: all geometry, enemies, waves, and trap timings
+ZERO copy-pasted level classes: all geometry, extended scrolling maps, enemies,
+waves, machinery, destructible crates, explosive barrels, and trap timings
 across Levels 1-5 are driven strictly by core.settings.LEVEL_CONFIGS[level_num].
-Reuses Player, Enemy, AbilityManager, Bullet, FloorTrap, ExitPortal, and OneShotVFX
-from the entities package.
 """
 
 import math
@@ -12,10 +11,20 @@ import random
 import pygame
 
 from core import settings
+from core.camera import Camera
 from entities.abilities import AbilityManager
 from entities.enemies import Enemy
 from entities.player import Player
-from entities.world_objects import Bullet, ExitPortal, FloorTrap, OneShotVFX
+from entities.world_objects import (
+    Bullet,
+    DestructibleCrate,
+    ExitPortal,
+    ExplosiveBarrel,
+    FloorTrap,
+    HeartPickup,
+    MachineryProp,
+    OneShotVFX,
+)
 from ui.widgets import draw_beveled_panel, draw_hud_plate, draw_pixel_crosshair
 
 
@@ -23,7 +32,7 @@ from ui.widgets import draw_beveled_panel, draw_hud_plate, draw_pixel_crosshair
 # Reusable Campaign Level Controller (Drives Levels 1 through 5)
 # ---------------------------------------------------------------------------
 class Level:
-    """Single reusable chamber engine driven by settings.LEVEL_CONFIGS[level_num]."""
+    """Single reusable scrolling chamber engine driven by settings.LEVEL_CONFIGS[level_num]."""
 
     def __init__(self, level_num: int, assets, char_id: str = settings.DEFAULT_CHARACTER) -> None:
         self.level_num = level_num
@@ -31,25 +40,39 @@ class Level:
         self.assets = assets
         self.char_id = char_id
 
-        self.playfield = pygame.Rect(
-            0,
-            settings.HUD_HEIGHT,
-            settings.SCREEN_WIDTH,
-            settings.SCREEN_HEIGHT - settings.HUD_HEIGHT,
+        grid = self.config["map_grid"]
+        self.map_rows = len(grid)
+        self.map_cols = len(grid[0])
+        self.map_w = self.map_cols * settings.TILE_SIZE
+        self.map_h = self.map_rows * settings.TILE_SIZE
+
+        self.viewport_rect = pygame.Rect(
+            0, settings.HUD_HEIGHT, settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT - settings.HUD_HEIGHT
         )
+        self.playfield = pygame.Rect(0, settings.HUD_HEIGHT, self.map_w, self.map_h)
+        self.camera = Camera(self.map_w, self.map_h)
 
         self.floor_grid: list[list[int]] = []
         self.wall_tiles: list[tuple[pygame.Rect, int]] = []
         self.cover_tiles: list[tuple[pygame.Rect, str]] = []
+        self.static_solids: list[pygame.Rect] = []
         self.solid_rects: list[pygame.Rect] = []
+
+        self.machineries: list[MachineryProp] = []
+        self.crates: list[DestructibleCrate] = []
+        self.barrels: list[ExplosiveBarrel] = []
+        self.pickups: list[HeartPickup] = []
         self.traps: list[FloorTrap] = []
         self.portal: ExitPortal | None = None
         self.spawn_points: list[tuple[float, float]] = []
         player_spawn = (settings.TILE_SIZE * 2.5, settings.HUD_HEIGHT + settings.TILE_SIZE * 2.5)
 
         self._parse_map_grid(player_spawn)
+        self._rebuild_solid_rects()
 
         self.player = Player(self._player_spawn, assets, char_id=char_id)
+        self.camera.snap_to(self.player.x, self.player.y)
+
         self.abilities = AbilityManager(assets)
         self.enemies: list[Enemy] = []
         self.bullets: list[Bullet] = []
@@ -59,30 +82,30 @@ class Level:
         self.total_waves = len(self.waves)
         self.current_wave_idx = 0
         self.wave_delay_timer = 0.0
+        self.pending_spawns: list[tuple[str, float, float]] = []
         self.room_cleared = False
 
         self.hint_timer = settings.HINT_BANNER_DURATION
         self.callout_text = ""
         self.callout_timer = 0.0
-        self.shake_timer = 0.0
-        self.shake_intensity = 0
         self.mouse_aim_active = False
         self.mouse_pos = (settings.SCREEN_WIDTH // 2, settings.SCREEN_HEIGHT // 2)
 
-        self._hud_left_plate = pygame.Rect(10, 8, 192, 46)
-        self._hud_center_plate = pygame.Rect(220, 8, 430, 46)
-        self._hud_right_plate = pygame.Rect(668, 8, 282, 46)
+        self._hud_left_plate = pygame.Rect(10, 8, 224, 46)
+        self._hud_center_plate = pygame.Rect(246, 8, 412, 46)
+        self._hud_right_plate = pygame.Rect(670, 8, 280, 46)
 
-        self._spawn_wave(0)
+        self._spawn_wave_immediate(0)
 
     # -----------------------------------------------------------------------
-    # Map Parsing & Wave Spawning
+    # Map Parsing, Solid Collision Cache & Wave Spawning
     # -----------------------------------------------------------------------
     def _parse_map_grid(self, default_spawn: tuple[float, float]) -> None:
         grid = self.config["map_grid"]
         trap_cycle = self.config.get("trap_cycle")
         self._player_spawn = default_spawn
         ts = settings.TILE_SIZE
+        mach_types = ("generator", "server", "turbine")
 
         for row_idx, row_str in enumerate(grid):
             floor_row = []
@@ -93,13 +116,22 @@ class Level:
                 if ch == "#":
                     wall_variant = 1 if (col_idx + row_idx) % 5 == 0 else 0
                     self.wall_tiles.append((rect, wall_variant))
-                    self.solid_rects.append(rect)
+                    self.static_solids.append(rect)
                 elif ch == "C":
                     cover_kind = "pillar" if self.level_num >= 4 else (
                         "crate_alt" if (col_idx + row_idx) % 3 == 0 else "crate"
                     )
                     self.cover_tiles.append((rect, cover_kind))
-                    self.solid_rects.append(rect)
+                    self.static_solids.append(rect)
+                elif ch == "M":
+                    variant = mach_types[(row_idx + col_idx) % len(mach_types)]
+                    prop = MachineryProp(col_idx, row_idx, variant, self.assets)
+                    self.machineries.append(prop)
+                    self.static_solids.append(prop.rect)
+                elif ch == "B":
+                    self.crates.append(DestructibleCrate(col_idx, row_idx, self.assets))
+                elif ch == "X":
+                    self.barrels.append(ExplosiveBarrel(col_idx, row_idx, self.assets))
                 elif ch == "^" and trap_cycle is not None:
                     offset = 0.0 if (col_idx % 2 == 0) else 0.4
                     self.traps.append(FloorTrap(col_idx, row_idx, trap_cycle, self.assets, offset))
@@ -112,35 +144,79 @@ class Level:
             self.floor_grid.append(floor_row)
 
         if self.portal is None:
-            self.portal = ExitPortal(settings.GRID_COLS - 3, settings.GRID_ROWS - 3, self.assets)
+            self.portal = ExitPortal(self.map_cols - 3, self.map_rows - 3, self.assets)
 
-    def _spawn_wave(self, wave_idx: int) -> None:
+    def _rebuild_solid_rects(self) -> None:
+        self.solid_rects = list(self.static_solids)
+        for c in self.crates:
+            if c.alive:
+                self.solid_rects.append(c.rect)
+        for b in self.barrels:
+            if b.alive:
+                self.solid_rects.append(b.rect)
+
+    def _plan_wave_spawns(self, wave_idx: int) -> list[tuple[str, float, float]]:
         wave_def = self.waves[wave_idx]
         px, py = self.player.rect.centerx, self.player.rect.centery
-
         valid_points = [
             pt for pt in self.spawn_points
             if math.hypot(pt[0] - px, pt[1] - py) >= settings.MIN_SPAWN_CLEARANCE
         ]
         if not valid_points:
-            valid_points = list(self.spawn_points) or [(settings.SCREEN_WIDTH * 0.72, settings.SCREEN_HEIGHT * 0.55)]
+            valid_points = list(self.spawn_points) or [(self.map_w * 0.72, settings.HUD_HEIGHT + self.map_h * 0.55)]
 
+        planned: list[tuple[str, float, float]] = []
         pt_cursor = 0
+        inner = self.playfield.inflate(-settings.TILE_SIZE * 2, -settings.TILE_SIZE * 2)
         for group in wave_def:
             e_type = group["type"]
             for _ in range(group["count"]):
                 base_x, base_y = valid_points[pt_cursor % len(valid_points)]
                 pt_cursor += 1
-                jx = base_x + random.uniform(-16.0, 16.0)
-                jy = base_y + random.uniform(-16.0, 16.0)
-                enemy = Enemy(e_type, (jx, jy), self.assets)
-                enemy.rect.clamp_ip(self.playfield.inflate(-settings.TILE_SIZE * 2, -settings.TILE_SIZE * 2))
-                enemy.x, enemy.y = float(enemy.rect.centerx), float(enemy.rect.centery)
-                self.enemies.append(enemy)
+                jx = max(inner.left, min(inner.right, base_x + random.uniform(-16.0, 16.0)))
+                jy = max(inner.top, min(inner.bottom, base_y + random.uniform(-16.0, 16.0)))
+                planned.append((e_type, jx, jy))
+        return planned
 
-        if wave_idx > 0:
-            self.callout_text = f"WAVE {wave_idx + 1} / {self.total_waves} INCOMING!"
-            self.callout_timer = 1.8
+    def _spawn_wave_immediate(self, wave_idx: int) -> None:
+        for e_type, sx, sy in self._plan_wave_spawns(wave_idx):
+            self.enemies.append(Enemy(e_type, (sx, sy), self.assets))
+
+    def _detonate_barrel(self, barrel: ExplosiveBarrel) -> None:
+        """Explode a hazard barrel: 8 AoE dmg to enemies, shatter crates, chain nearby barrels."""
+        if not barrel.alive:
+            return
+        barrel.alive = False
+        cx, cy = float(barrel.rect.centerx), float(barrel.rect.centery)
+        rad = settings.BARREL_EXPLODE_RADIUS
+        dmg = float(settings.BARREL_EXPLODE_DAMAGE)
+
+        self.assets.play_sfx("barrel_explode")
+        self.camera.trigger_shake(0.26, 7)
+        if len(self.vfx) < settings.MAX_ACTIVE_VFX:
+            self.vfx.append(OneShotVFX(cx, cy, "barrel_explode", self.assets))
+
+        for enemy in self.enemies:
+            if not enemy.dying and enemy.alive:
+                if math.hypot(enemy.rect.centerx - cx, enemy.rect.centery - cy) <= rad:
+                    enemy.take_damage(dmg, self.vfx)
+
+        for crate in self.crates:
+            if crate.alive and math.hypot(crate.rect.centerx - cx, crate.rect.centery - cy) <= rad:
+                if crate.take_damage(dmg, self.vfx):
+                    if random.random() < settings.CRATE_HEART_DROP_CHANCE:
+                        self.pickups.append(HeartPickup(crate.rect.centerx, crate.rect.centery, self.assets))
+
+        for other in self.barrels:
+            if other.alive and other is not barrel:
+                if math.hypot(other.rect.centerx - cx, other.rect.centery - cy) <= rad:
+                    other.ignite(settings.BARREL_CHAIN_FUSE)
+
+        if math.hypot(self.player.rect.centerx - cx, self.player.rect.centery - cy) <= rad:
+            if self.player.take_damage(1):
+                self.camera.trigger_shake(0.22, 6)
+
+        self._rebuild_solid_rects()
 
     # -----------------------------------------------------------------------
     # Events & Simulation Update
@@ -155,11 +231,11 @@ class Level:
             elif event.key in (pygame.K_e, pygame.K_LSHIFT):
                 self.player.trigger_ability(self.abilities, self.solid_rects, self.playfield, self.vfx)
         elif event.type == pygame.MOUSEMOTION:
-            if self.playfield.collidepoint(event.pos):
+            if self.viewport_rect.collidepoint(event.pos):
                 self.mouse_aim_active = True
                 self.mouse_pos = event.pos
         elif event.type == pygame.MOUSEBUTTONDOWN:
-            if event.button == 1 and self.playfield.collidepoint(event.pos):
+            if event.button == 1 and self.viewport_rect.collidepoint(event.pos):
                 self.mouse_aim_active = True
                 self.mouse_pos = event.pos
             elif event.button == 3:
@@ -168,8 +244,7 @@ class Level:
             self.player.switch_weapon()
 
     def trigger_shake(self, duration: float = 0.16, intensity: int = 5) -> None:
-        self.shake_timer = max(self.shake_timer, duration)
-        self.shake_intensity = max(self.shake_intensity, intensity)
+        self.camera.trigger_shake(duration, intensity)
 
     def update(
         self,
@@ -182,14 +257,10 @@ class Level:
             self.hint_timer = max(0.0, self.hint_timer - dt)
         if self.callout_timer > 0.0:
             self.callout_timer = max(0.0, self.callout_timer - dt)
-        if self.shake_timer > 0.0:
-            self.shake_timer = max(0.0, self.shake_timer - dt)
-            if self.shake_timer == 0.0:
-                self.shake_intensity = 0
 
         mouse_buttons = pygame.mouse.get_pressed()
         mouse_firing = bool(mouse_buttons[0])
-        if mouse_pos is not None and self.playfield.collidepoint(mouse_pos):
+        if mouse_pos is not None and self.viewport_rect.collidepoint(mouse_pos):
             if mouse_firing:
                 self.mouse_aim_active = True
             if self.mouse_aim_active:
@@ -197,21 +268,39 @@ class Level:
         elif mouse_firing:
             mouse_firing = False
 
-        # 1. Traps & Exit Portal
+        world_mouse = self.camera.screen_to_world(self.mouse_pos) if self.mouse_aim_active else None
+
+        # 1. Traps, Props, Pickups & Exit Portal
         for trap in self.traps:
             trap.update(dt)
+        for m in self.machineries:
+            m.update(dt)
+        for crate in self.crates:
+            crate.update(dt)
+        for barrel in list(self.barrels):
+            if barrel.update(dt):
+                self._detonate_barrel(barrel)
+        for p in self.pickups:
+            p.update(dt)
+            if p.alive and self.player.rect.colliderect(p.rect):
+                if self.player.heal(1):
+                    p.alive = False
+                    if len(self.vfx) < settings.MAX_ACTIVE_VFX:
+                        self.vfx.append(OneShotVFX(p.x, p.y, "deflect", self.assets))
+        self.pickups = [p for p in self.pickups if p.alive]
         if self.portal:
             self.portal.update(dt)
 
-        # 2. Player
+        # 2. Player (with world-space mouse aim!)
         self.player.update(
             dt, keys, self.solid_rects, self.playfield,
             self.enemies, self.bullets, self.vfx,
-            mouse_pos=self.mouse_pos if self.mouse_aim_active else None,
+            mouse_pos=world_mouse,
             mouse_firing=mouse_firing,
         )
+        self.camera.update(dt, self.player.x, self.player.y)
 
-        # 3. Active Summons & Meteors (NPA Call, Jett, Mt. Kanlaon)
+        # 3. Active Summons & Meteors
         ab_shake, _ = self.abilities.update(
             dt, self.enemies, self.solid_rects, self.playfield, self.bullets, self.vfx
         )
@@ -228,16 +317,48 @@ class Level:
         for enemy in self.enemies:
             enemy.update(dt, self.player, self.solid_rects, self.playfield, self.bullets)
             if not enemy.dying and enemy.alive and self.player.rect.colliderect(enemy.rect):
-                if self.player.take_damage(1):
+                if self.player.take_damage(enemy.contact_damage):
                     self.trigger_shake(0.18, 5)
 
-        # 6. Bullets & hit collisions (supports piercing kunai)
+        # 6. Bullets & collisions (static walls, crates, barrels, enemies, player)
+        props_changed = False
         for bullet in self.bullets:
-            hit_wall = bullet.update(dt, self.solid_rects, self.playfield)
-            if hit_wall and len(self.vfx) < settings.MAX_ACTIVE_VFX:
-                self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
+            hit_wall = bullet.update(dt, self.static_solids, self.playfield)
+            if hit_wall:
+                if len(self.vfx) < settings.MAX_ACTIVE_VFX:
+                    self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
                 continue
             if not bullet.alive:
+                continue
+
+            # Check hit against Destructible Crates
+            hit_prop = False
+            for crate in self.crates:
+                if crate.alive and bullet.rect.colliderect(crate.rect):
+                    bullet.alive = False
+                    hit_prop = True
+                    if crate.take_damage(bullet.damage, self.vfx):
+                        props_changed = True
+                        if random.random() < settings.CRATE_HEART_DROP_CHANCE:
+                            self.pickups.append(HeartPickup(crate.rect.centerx, crate.rect.centery, self.assets))
+                    elif len(self.vfx) < settings.MAX_ACTIVE_VFX:
+                        self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
+                    break
+            if hit_prop:
+                continue
+
+            # Check hit against Explosive Barrels
+            for barrel in list(self.barrels):
+                if barrel.alive and bullet.rect.colliderect(barrel.rect):
+                    bullet.alive = False
+                    hit_prop = True
+                    if barrel.take_damage(bullet.damage):
+                        self._detonate_barrel(barrel)
+                        props_changed = True
+                    elif len(self.vfx) < settings.MAX_ACTIVE_VFX:
+                        self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
+                    break
+            if hit_prop:
                 continue
 
             if bullet.owner == "player":
@@ -249,18 +370,21 @@ class Level:
                         enemy.take_damage(bullet.damage, self.vfx)
                         if len(self.vfx) < settings.MAX_ACTIVE_VFX:
                             self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
-                        if bullet.pierce:
-                            bullet.hit_ids.add(eid)
-                        else:
-                            bullet.alive = False
+                        bullet.register_hit(eid)
+                        if not bullet.alive:
                             break
             else:
                 if bullet.rect.colliderect(self.player.rect):
                     bullet.alive = False
-                    if self.player.take_damage(bullet.damage):
+                    if self.player.take_damage(int(bullet.damage)):
                         self.trigger_shake(0.18, 5)
                     if len(self.vfx) < settings.MAX_ACTIVE_VFX:
                         self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
+
+        if props_changed:
+            self.crates = [c for c in self.crates if c.alive]
+            self.barrels = [b for b in self.barrels if b.alive]
+            self._rebuild_solid_rects()
 
         # 7. Prune finished entities & VFX
         self.enemies = [e for e in self.enemies if e.alive]
@@ -272,17 +396,22 @@ class Level:
         if self.player.lives <= 0:
             return "game_over"
 
-        # 8. Wave progression & Exit Portal activation
+        # 8. Wave progression with 0.8s red floor spawn telegraphs & Exit Portal activation
         living_enemies = [e for e in self.enemies if not e.dying]
         if not living_enemies and not self.room_cleared:
             if self.current_wave_idx + 1 < self.total_waves:
-                if self.wave_delay_timer <= 0.0:
-                    self.wave_delay_timer = 0.85
+                if not self.pending_spawns:
+                    self.pending_spawns = self._plan_wave_spawns(self.current_wave_idx + 1)
+                    self.wave_delay_timer = 0.80
+                    self.callout_text = f"WAVE {self.current_wave_idx + 2} / {self.total_waves} INCOMING!"
+                    self.callout_timer = 1.8
                 else:
                     self.wave_delay_timer -= dt
                     if self.wave_delay_timer <= 0.0:
                         self.current_wave_idx += 1
-                        self._spawn_wave(self.current_wave_idx)
+                        for e_type, sx, sy in self.pending_spawns:
+                            self.enemies.append(Enemy(e_type, (sx, sy), self.assets))
+                        self.pending_spawns = []
             else:
                 self.room_cleared = True
                 if self.portal:
@@ -297,40 +426,64 @@ class Level:
         return None
 
     # -----------------------------------------------------------------------
-    # Rendering (Arena, Entities, VFX, Top HUD & Banners)
+    # Rendering (Clipped Scrolled World + Pinned Top HUD & Loadout Plate)
     # -----------------------------------------------------------------------
-    def _get_shake_offset(self) -> tuple[int, int]:
-        if self.shake_timer > 0.0 and self.shake_intensity > 0:
-            s = self.shake_intensity
-            return (random.randint(-s, s), random.randint(-s, s))
-        return (0, 0)
-
     def draw(self, surface: pygame.Surface) -> None:
         surface.fill(settings.COLOR_OUTLINE)
-        offset = self._get_shake_offset()
+        offset = self.camera.get_offset()
+        view_rect = self.camera.get_view_rect()
         ts = settings.TILE_SIZE
 
-        # 1. Floor tiles
-        floor_tiles = self.assets.tiles["floors"]
-        for row_idx, floor_row in enumerate(self.floor_grid):
-            y = settings.HUD_HEIGHT + row_idx * ts + offset[1]
-            for col_idx, variant in enumerate(floor_row):
-                x = col_idx * ts + offset[0]
-                surface.blit(floor_tiles[variant], (x, y))
+        surface.set_clip(self.viewport_rect)
 
-        # 2. Floor traps & Exit Portal
+        # 1. Floor tiles (culled to camera view)
+        floor_tiles = self.assets.tiles["floors"]
+        min_c = max(0, view_rect.left // ts)
+        max_c = min(self.map_cols - 1, view_rect.right // ts + 1)
+        min_r = max(0, (view_rect.top - settings.HUD_HEIGHT) // ts)
+        max_r = min(self.map_rows - 1, (view_rect.bottom - settings.HUD_HEIGHT) // ts + 1)
+        for row_idx in range(min_r, max_r + 1):
+            y = settings.HUD_HEIGHT + row_idx * ts + offset[1]
+            floor_row = self.floor_grid[row_idx]
+            for col_idx in range(min_c, max_c + 1):
+                x = col_idx * ts + offset[0]
+                surface.blit(floor_tiles[floor_row[col_idx]], (x, y))
+
+        # 2. Floor traps, Exit Portal, Pickups & Wave Spawn Telegraphs
         for trap in self.traps:
-            trap.draw(surface, offset)
+            if view_rect.colliderect(trap.rect):
+                trap.draw(surface, offset)
         if self.portal:
             self.portal.draw(surface, offset)
+        for p in self.pickups:
+            p.draw(surface, offset)
 
-        # 3. Solid walls & cover crates/pillars
+        if self.pending_spawns:
+            pulse = int(abs(math.sin(self.wave_delay_timer * 14.0)) * 8)
+            for _, sx, sy in self.pending_spawns:
+                pygame.draw.circle(
+                    surface, settings.COLOR_CRIMSON,
+                    (int(sx) + offset[0], int(sy) + offset[1]), 14 + pulse, 2,
+                )
+
+        # 3. Solid walls, cover, machinery, crates & explosive barrels
         for rect, variant in self.wall_tiles:
-            surface.blit(self.assets.tiles["walls"][variant], (rect.x + offset[0], rect.y + offset[1]))
+            if view_rect.colliderect(rect):
+                surface.blit(self.assets.tiles["walls"][variant], (rect.x + offset[0], rect.y + offset[1]))
         for rect, cover_kind in self.cover_tiles:
-            surface.blit(self.assets.tiles[cover_kind], (rect.x + offset[0], rect.y + offset[1]))
+            if view_rect.colliderect(rect):
+                surface.blit(self.assets.tiles[cover_kind], (rect.x + offset[0], rect.y + offset[1]))
+        for m in self.machineries:
+            if view_rect.colliderect(m.rect):
+                m.draw(surface, offset)
+        for crate in self.crates:
+            if view_rect.colliderect(crate.rect):
+                crate.draw(surface, offset)
+        for barrel in self.barrels:
+            if view_rect.colliderect(barrel.rect):
+                barrel.draw(surface, offset)
 
-        # 4. Ability ground visuals (Mt. Kanlaon, craters, meteor warnings, wind trails)
+        # 4. Ability ground visuals
         self.abilities.draw_ground(surface, offset)
 
         # 5. Auto-aim target reticle
@@ -357,11 +510,13 @@ class Level:
         for fx in self.vfx:
             fx.draw(surface, offset)
 
-        # 9. Optional mouse pixel crosshair
-        if self.mouse_aim_active and self.playfield.collidepoint(self.mouse_pos):
+        # 9. Optional mouse pixel crosshair (screen space)
+        if self.mouse_aim_active and self.viewport_rect.collidepoint(self.mouse_pos):
             draw_pixel_crosshair(surface, self.mouse_pos)
 
-        # 10. Top 64px HUD & Bottom-Left Loadout Plate
+        surface.set_clip(None)
+
+        # 10. Pinned Top 64px HUD & Bottom-Left Loadout Plate
         self._draw_hud(surface)
         self.player.draw_loadout_hud(surface)
 
@@ -394,13 +549,13 @@ class Level:
         pygame.draw.rect(surface, settings.COLOR_WALL_TOP, (0, settings.HUD_HEIGHT - 4, settings.SCREEN_WIDTH, 2))
         pygame.draw.rect(surface, settings.COLOR_OUTLINE, (0, settings.HUD_HEIGHT - 2, settings.SCREEN_WIDTH, 2))
 
-        # Left Plate: Pixel Hearts (crisp 24x24 icons)
+        # Left Plate: Pixel Hearts (6 crisp 24x24 icons)
         draw_hud_plate(surface, self._hud_left_plate, self.player.char_cfg["accent"])
         heart_full = self.assets.tiles["heart_full"]
         heart_empty = self.assets.tiles["heart_empty"]
         for i in range(self.player.max_lives):
             icon = heart_full if i < self.player.lives else heart_empty
-            surface.blit(icon, (self._hud_left_plate.x + 14 + i * 34, self._hud_left_plate.y + 11))
+            surface.blit(icon, (self._hud_left_plate.x + 12 + i * 33, self._hud_left_plate.y + 11))
 
         # Center Plate: Chamber Name + Wave Badge
         center_border = settings.COLOR_CYAN if self.room_cleared else settings.COLOR_WALL_TOP
@@ -435,4 +590,3 @@ class Level:
         pygame.draw.rect(surface, (18, 22, 34), esc_rect)
         pygame.draw.rect(surface, settings.COLOR_WALL_TOP, esc_rect, 1)
         surface.blit(esc_surf, esc_surf.get_rect(center=esc_rect.center))
-

@@ -41,6 +41,15 @@ def make_hit_flash(surface: pygame.Surface) -> pygame.Surface:
     ).convert_alpha()
 
 
+def make_stealth_copy(surface: pygame.Surface, alpha: int = 92) -> pygame.Surface:
+    """Create a pre-cached reduced-opacity stealth copy with subtle violet tint (never mutates source)."""
+    copy = surface.copy()
+    tint = pygame.Surface(copy.get_size(), pygame.SRCALPHA)
+    tint.fill((190, 145, 255, alpha))
+    copy.blit(tint, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    return copy.convert_alpha()
+
+
 def slice_row(
     sheet: pygame.Surface,
     row: int,
@@ -50,12 +59,15 @@ def slice_row(
     scale: int = settings.PIXEL_SCALE,
     start_col: int = 0,
     with_flash: bool = True,
+    with_stealth: bool = False,
 ) -> dict:
-    """Slice one animation row using subsurface(), integer-scale, and pre-cache flips & flashes."""
+    """Slice one animation row using subsurface(), integer-scale, and pre-cache flips, flashes & stealth."""
     right_frames = []
     left_frames = []
     right_flash = []
     left_flash = []
+    right_stealth = []
+    left_stealth = []
 
     for offset in range(count):
         col = start_col + offset
@@ -69,11 +81,17 @@ def slice_row(
         if with_flash:
             right_flash.append(make_hit_flash(scaled))
             left_flash.append(make_hit_flash(flipped))
+        if with_stealth:
+            right_stealth.append(make_stealth_copy(scaled))
+            left_stealth.append(make_stealth_copy(flipped))
 
     result = {"right": right_frames, "left": left_frames}
     if with_flash:
         result["right_flash"] = right_flash
         result["left_flash"] = left_flash
+    if with_stealth:
+        result["right_stealth"] = right_stealth
+        result["left_stealth"] = left_stealth
     return result
 
 
@@ -121,10 +139,12 @@ class SpriteAnimator:
                 self.finished = True
                 break
 
-    def get_image(self, flash: bool = False) -> pygame.Surface:
+    def get_image(self, flash: bool = False, stealth: bool = False) -> pygame.Surface:
         anim = self.animations[self.state]
         if flash and (f"{self.facing}_flash" in anim):
             return anim[f"{self.facing}_flash"][self.frame_index]
+        if stealth and (f"{self.facing}_stealth" in anim):
+            return anim[f"{self.facing}_stealth"][self.frame_index]
         return anim[self.facing][self.frame_index]
 
 
@@ -148,28 +168,56 @@ class AssetManager:
             "possess_dive": {**slice_row(ghost_sheet, 2, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 14.0, "loop": False},
         }
 
-        # 1b. Playable Trio (Harold, MJ, Bai: 24x24, 4x6) + 4x Menu Showcase (96x96)
+        # 1b. Playable Squad (Harold, MJ, Bai, Dale: 24x24, 4x6) + 4x Menu Showcase (96x96)
         self.showcase_anims: dict[str, dict] = {}
-        for char_id in ("harold", "mj", "bai"):
+        for char_id in ("harold", "mj", "bai", "dale"):
             sheet = load_image("sprites", f"{char_id}_sheet.png", alpha=True)
-            self.character_anims[char_id] = self._build_playable_animations(sheet, 24)
+            self.character_anims[char_id] = self._build_playable_animations(
+                sheet, 24, with_stealth=(char_id == "dale")
+            )
             self.showcase_anims[char_id] = {
                 "idle": {**slice_row(sheet, 2, 24, 24, 4, scale=4, with_flash=False), "fps": 6.0, "loop": True}
             }
 
-        # 1c. Standard 4x4 Entities (Hero fallback, Jaredians, Boss P1 & P2)
+        # 1c. Standard 4x4 Entities (Hero fallback, Jaredians, Boss Mech P2 & P3)
         standard_specs = [
             ("hero", "hero_sheet.png", 24),
             ("scout", "jaredian_scout.png", 24),
             ("trooper", "jaredian_trooper.png", 24),
             ("guard", "jaredian_guard.png", 24),
             ("brute", "jaredian_brute.png", 32),
-            ("general_p1", "jaredian_general_p1.png", 48),
             ("general_p2", "jaredian_general_p2.png", 48),
+            ("general_p3", "jaredian_general_p3.png", 48),
         ]
         for key, filename, cell_size in standard_specs:
             sheet = load_image("sprites", filename, alpha=True)
             self.character_anims[key] = self._build_character_animations(sheet, cell_size)
+        # Keep general_p1 alias pointing to P2 mech for Main Menu showcase compatibility
+        self.character_anims["general_p1"] = self.character_anims["general_p2"]
+
+        # 1c-2. Jaredian General Phase 1 Human Form (32x32, 4x5) & Intro Cutscene Portrait (64x64 @ 3x)
+        jared_human = load_image("sprites", "jared_human_sheet.png", alpha=True)
+        self.character_anims["jared_human"] = {
+            "idle": {**slice_row(jared_human, 0, 32, 32, 4, scale=self.scale), "fps": 6.0, "loop": True},
+            "walk": {**slice_row(jared_human, 1, 32, 32, 4, scale=self.scale), "fps": 9.0, "loop": True},
+            "pistol_shoot": {**slice_row(jared_human, 2, 32, 32, 4, scale=self.scale), "fps": 14.0, "loop": False},
+            "attack": {**slice_row(jared_human, 2, 32, 32, 4, scale=self.scale), "fps": 14.0, "loop": False},
+            "command_groom": {**slice_row(jared_human, 3, 32, 32, 4, scale=self.scale), "fps": 10.0, "loop": False},
+            "hit": {**slice_row(jared_human, 4, 32, 32, 2, scale=self.scale, start_col=0), "fps": 12.0, "loop": False},
+            "mount": {**slice_row(jared_human, 4, 32, 32, 2, scale=self.scale, start_col=2), "fps": 8.0, "loop": False},
+            "death": {**slice_row(jared_human, 4, 32, 32, 2, scale=self.scale, start_col=0), "fps": 8.0, "loop": False},
+        }
+
+        jared_cut = load_image("sprites", "jared_cutscene_sheet.png", alpha=True)
+        self.character_anims["jared_cutscene"] = {
+            "talk_idle": {**slice_row(jared_cut, 0, 64, 64, 4, scale=3, with_flash=False), "fps": 8.0, "loop": True},
+            "talk_gesture": {**slice_row(jared_cut, 1, 64, 64, 4, scale=3, with_flash=False), "fps": 9.0, "loop": True},
+        }
+
+        # 1c-3. Jared's Mask Loot Drop & Lobby Trophy (24x24 @ 2x -> 48x48, 4 frames)
+        mask_sheet = load_image("sprites", "jareds_mask.png", alpha=True)
+        self.jareds_mask_frames = slice_row(mask_sheet, 0, 24, 24, 4, scale=self.scale, with_flash=False)["right"]
+        self.jareds_mask_icon = slice_row(mask_sheet, 0, 24, 24, 1, scale=2, with_flash=False)["right"][0]
 
         # 1d. Ability Summons (NPA Red-Bandana Soldier, Jett, Mt. Kanlaon)
         npa_sheet = load_image("sprites", "summon_npa_soldier.png", alpha=True)
@@ -193,31 +241,42 @@ class AssetManager:
             "spew_lava": {**slice_row(kanlaon_sheet, 1, 48, 48, 4, scale=self.scale, with_flash=False), "fps": 12.0, "loop": False},
         }
 
-        # 2. Held Weapon Sprites (weapons.png: 24x12 cells, 2 cols x 7 rows)
+        # 2. Held Weapon Sprites (weapons.png: 24x12 cells, 2 cols x 9 rows)
         weapons_sheet = load_image("sprites", "weapons.png", alpha=True)
-        weapon_order = ["pistol", "ak47", "vandal", "karambit", "m16", "hands", "shotgun"]
+        weapon_order = ["pistol", "ak47", "vandal", "karambit", "m16", "hands", "shotgun", "glock17", "sniper"]
         self.weapons: dict[str, dict[str, pygame.Surface]] = {}
         for row_idx, w_key in enumerate(weapon_order):
             raw_idle = weapons_sheet.subsurface(pygame.Rect(0, row_idx * 12, 24, 12))
             raw_fire = weapons_sheet.subsurface(pygame.Rect(24, row_idx * 12, 24, 12))
             scaled_idle = pygame.transform.scale(raw_idle, (48, 24))
             scaled_fire = pygame.transform.scale(raw_fire, (48, 24))
-            self.weapons[w_key] = {
+            idle_flip = pygame.transform.flip(scaled_idle, False, True)
+            fire_flip = pygame.transform.flip(scaled_fire, False, True)
+            pack = {
                 "idle": scaled_idle,
                 "fire": scaled_fire,
-                "idle_flip": pygame.transform.flip(scaled_idle, False, True),
-                "fire_flip": pygame.transform.flip(scaled_fire, False, True),
+                "idle_flip": idle_flip,
+                "fire_flip": fire_flip,
                 "icon": pygame.transform.scale(raw_idle, (36, 18)),
             }
+            if w_key in ("glock17", "sniper"):
+                pack["idle_stealth"] = make_stealth_copy(scaled_idle)
+                pack["fire_stealth"] = make_stealth_copy(scaled_fire)
+                pack["idle_flip_stealth"] = make_stealth_copy(idle_flip)
+                pack["fire_flip_stealth"] = make_stealth_copy(fire_flip)
+            self.weapons[w_key] = pack
 
-        # 3. Dungeon Tileset (24x24 native @ 2x -> 48x48) & Lobby Tileset
+        # 3. Dungeon Tileset, Dungeon Props & Lobby Tileset
         tileset = load_image("tiles", "dungeon_tileset.png", alpha=True)
         self.tiles = self._slice_dungeon_tileset(tileset)
+
+        props_sheet = load_image("tiles", "dungeon_props.png", alpha=True)
+        self.dungeon_props = self._slice_dungeon_props(props_sheet)
 
         lobby_sheet = load_image("tiles", "lobby_tileset.png", alpha=True)
         self.lobby_tiles = self._slice_lobby_tileset(lobby_sheet)
 
-        # 4. Projectiles (12x12 native @ 2x -> 24x24, 4x7 grid)
+        # 4. Projectiles (12x12 native @ 2x -> 24x24, 4x10 grid)
         proj_sheet = load_image("vfx", "projectiles.png", alpha=True)
         self.projectiles = {
             "pistol": slice_row(proj_sheet, 0, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
@@ -227,6 +286,9 @@ class AssetManager:
             "shotgun": slice_row(proj_sheet, 4, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
             "enemy": slice_row(proj_sheet, 5, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
             "boss": slice_row(proj_sheet, 6, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
+            "sniper": slice_row(proj_sheet, 7, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
+            "boss_pistol": slice_row(proj_sheet, 8, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
+            "boss_missile": slice_row(proj_sheet, 9, 12, 12, 4, scale=self.scale, with_flash=False)["right"],
         }
         self.projectiles["player"] = self.projectiles["pistol"]
 
@@ -251,6 +313,14 @@ class AssetManager:
             "deflect": {
                 "frames": slice_row(fx_sheet, 3, 24, 24, 4, scale=self.scale, with_flash=False)["right"],
                 "fps": 20.0,
+            },
+            "crate_break": {
+                "frames": slice_row(fx_sheet, 4, 24, 24, 4, scale=self.scale, with_flash=False)["right"],
+                "fps": 16.0,
+            },
+            "barrel_explode": {
+                "frames": slice_row(fx_sheet, 5, 24, 24, 4, scale=4, with_flash=False)["right"],
+                "fps": 16.0,
             },
             "karambit_slash": {
                 "frames": slice_row(ab_sheet, 0, 24, 24, 4, scale=3, with_flash=False)["right"],
@@ -336,30 +406,32 @@ class AssetManager:
             self.play_sfx("ui_select")
         return self.muted
 
-    def _build_playable_animations(self, sheet: pygame.Surface, cell_size: int) -> dict:
+    def _build_playable_animations(
+        self, sheet: pygame.Surface, cell_size: int, with_stealth: bool = False
+    ) -> dict:
         """Build 6-row playable character animations (dormant, eyes_ignite, idle, walk, attack, ability, hit, death)."""
-        dormant = slice_row(sheet, 0, cell_size, cell_size, 4, scale=self.scale)
+        dormant = slice_row(sheet, 0, cell_size, cell_size, 4, scale=self.scale, with_stealth=with_stealth)
         dormant.update({"fps": 4.0, "loop": True})
 
-        eyes_ignite = slice_row(sheet, 1, cell_size, cell_size, 4, scale=self.scale)
+        eyes_ignite = slice_row(sheet, 1, cell_size, cell_size, 4, scale=self.scale, with_stealth=with_stealth)
         eyes_ignite.update({"fps": 9.0, "loop": False})
 
-        idle = slice_row(sheet, 2, cell_size, cell_size, 4, scale=self.scale)
+        idle = slice_row(sheet, 2, cell_size, cell_size, 4, scale=self.scale, with_stealth=with_stealth)
         idle.update({"fps": 6.0, "loop": True})
 
-        walk = slice_row(sheet, 3, cell_size, cell_size, 4, scale=self.scale)
+        walk = slice_row(sheet, 3, cell_size, cell_size, 4, scale=self.scale, with_stealth=with_stealth)
         walk.update({"fps": 10.0, "loop": True})
 
-        attack = slice_row(sheet, 4, cell_size, cell_size, 4, scale=self.scale)
+        attack = slice_row(sheet, 4, cell_size, cell_size, 4, scale=self.scale, with_stealth=with_stealth)
         attack.update({"fps": 14.0, "loop": False})
 
-        ability = slice_row(sheet, 5, cell_size, cell_size, 2, scale=self.scale, start_col=0)
+        ability = slice_row(sheet, 5, cell_size, cell_size, 2, scale=self.scale, start_col=0, with_stealth=with_stealth)
         ability.update({"fps": 10.0, "loop": False})
 
-        hit = slice_row(sheet, 5, cell_size, cell_size, 1, scale=self.scale, start_col=2)
+        hit = slice_row(sheet, 5, cell_size, cell_size, 1, scale=self.scale, start_col=2, with_stealth=with_stealth)
         hit.update({"fps": 12.0, "loop": False})
 
-        death = slice_row(sheet, 5, cell_size, cell_size, 2, scale=self.scale, start_col=2)
+        death = slice_row(sheet, 5, cell_size, cell_size, 2, scale=self.scale, start_col=2, with_stealth=with_stealth)
         death.update({"fps": 8.0, "loop": False})
 
         return {
@@ -426,29 +498,67 @@ class AssetManager:
             "portal_active": [get_tile(c, 3) for c in range(1, 5)],
         }
 
+    def _slice_dungeon_props(self, sheet: pygame.Surface) -> dict:
+        """Slice dungeon_props.png (24x24 cells, 4x5) into pre-scaled prop surfaces."""
+        def get24(col: int, row: int) -> pygame.Surface:
+            raw = sheet.subsurface(pygame.Rect(col * 24, row * 24, 24, 24))
+            return pygame.transform.scale(raw, (24 * self.scale, 24 * self.scale))
+
+        return {
+            "machinery": {
+                "generator": [get24(f, 0) for f in range(4)],
+                "server": [get24(f, 1) for f in range(4)],
+                "turbine": [get24(f, 2) for f in range(4)],
+            },
+            "crate_intact": get24(0, 3),
+            "crate_cracked": get24(1, 3),
+            "crate_flash": make_hit_flash(get24(0, 3)),
+            "barrel_idle": get24(0, 4),
+            "barrel_flash": get24(1, 4),
+            "heart_pickup": [get24(2, 4), get24(3, 4)],
+        }
+
     def _slice_lobby_tileset(self, sheet: pygame.Surface) -> dict:
-        """Slice lobby_tileset.png (24x24 tiles + 48x48 ornate Lobby Portal)."""
+        """Slice upgraded lobby_tileset.png (240x144: 24x24 auto-carpet, props + 48x48 portal)."""
         def get24(col: int, row: int) -> pygame.Surface:
             raw = sheet.subsurface(pygame.Rect(col * 24, row * 24, 24, 24))
             return pygame.transform.scale(raw, (24 * self.scale, 24 * self.scale))
 
         portal_frames = []
         for f in range(4):
-            raw = sheet.subsurface(pygame.Rect(f * 48, 48, 48, 48))
+            raw = sheet.subsurface(pygame.Rect(f * 48, 96, 48, 48))
             portal_frames.append(pygame.transform.scale(raw, (48 * self.scale, 48 * self.scale)))
 
         return {
             "floors": [get24(c, 0) for c in range(4)],
             "walls": [get24(4, 0), get24(5, 0)],
             "rug_center": get24(6, 0),
-            "rug_edge": get24(7, 0),
+            "rug_top": get24(7, 0),
+            "rug_bottom": get24(8, 0),
+            "rug_left": get24(9, 0),
+            "rug_right": get24(0, 1),
+            "rug_tl": get24(1, 1),
+            "rug_tr": get24(2, 1),
+            "rug_bl": get24(3, 1),
+            "rug_br": get24(4, 1),
+            "rug_itl": get24(5, 1),
+            "rug_itr": get24(6, 1),
+            "rug_ibl": get24(7, 1),
+            "rug_ibr": get24(8, 1),
+            "trophy_pedestal": get24(9, 1),
             "pedestals": {
-                "harold": get24(0, 1),
-                "mj": get24(1, 1),
-                "bai": get24(2, 1),
+                "harold": get24(0, 2),
+                "mj": get24(1, 2),
+                "bai": get24(2, 2),
+                "dale": get24(3, 2),
             },
-            "torches": [get24(3 + f, 1) for f in range(4)],
-            "console": get24(7, 1),
+            "torches": [get24(4 + f, 2) for f in range(4)],
+            "consoles": [get24(8, 2), get24(9, 2), get24(8, 3), get24(9, 3)],
+            "weapon_rack": get24(0, 3),
+            "locker": get24(1, 3),
+            "bookshelf": get24(2, 3),
+            "plant": get24(3, 3),
+            "banners": [get24(4, 3), get24(5, 3), get24(6, 3)],
             "portal": portal_frames,
         }
 

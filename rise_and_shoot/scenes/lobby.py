@@ -35,7 +35,8 @@ class LobbyVessel:
 
         self.state = "dormant"  # "dormant", "igniting", "possessed"
         self.animator = assets.create_animator(char_id, default_state="dormant")
-        self.animator.set_facing(1 if char_id != "bai" else -1)
+        # Left wing (Harold, MJ) faces right toward center; right wing (Bai, Dale) faces left
+        self.animator.set_facing(1 if col < 10 else -1)
 
     def reset_dormant(self) -> None:
         self.state = "dormant"
@@ -88,12 +89,16 @@ class Lobby:
             settings.SCREEN_HEIGHT - settings.HUD_HEIGHT,
         )
 
-        # Parse Lobby Sanctuary geometry
+        # Parse Lobby Sanctuary geometry & props
         self.floor_grid: list[list[str]] = []
+        self.carpet_tiles: list[tuple[int, int, str]] = []
         self.wall_tiles: list[tuple[pygame.Rect, int]] = []
         self.solid_rects: list[pygame.Rect] = []
         self.torches: list[tuple[int, int]] = []
         self.consoles: list[pygame.Rect] = []
+        self.static_props: list[tuple[pygame.Rect, str]] = []
+        self.banners: list[tuple[pygame.Rect, int]] = []
+        self.trophy_rect: pygame.Rect | None = None
         self.ghost_spawn = (settings.SCREEN_WIDTH / 2.0, settings.HUD_HEIGHT + settings.TILE_SIZE * 9.5)
         self._parse_lobby_grid()
 
@@ -104,9 +109,9 @@ class Lobby:
         self.portal_trigger = pygame.Rect(0, 0, 56, 40)
         self.portal_trigger.center = (self.portal_center[0], self.portal_center[1] + 18)
 
-        # Three stationary character vessels
+        # Four symmetrical character vessels (Harold, MJ, Bai, Dale)
         self.vessels: dict[str, LobbyVessel] = {
-            cid: LobbyVessel(cid, assets) for cid in ("harold", "mj", "bai")
+            cid: LobbyVessel(cid, assets) for cid in ("harold", "mj", "bai", "dale")
         }
 
         # Controllable avatar state (starts as unbound Ghost)
@@ -147,7 +152,21 @@ class Lobby:
 
     def _parse_lobby_grid(self) -> None:
         ts = settings.TILE_SIZE
-        for r_idx, row_str in enumerate(settings.LOBBY_GRID):
+        grid = settings.LOBBY_GRID
+        rows = len(grid)
+        cols = len(grid[0])
+
+        def is_rug(r: int, c: int) -> bool:
+            return 0 <= r < rows and 0 <= c < cols and grid[r][c] in ("R", "G")
+
+        prop_map = {
+            "W": "weapon_rack",
+            "L": "locker",
+            "H": "bookshelf",
+            "P": "plant",
+        }
+
+        for r_idx, row_str in enumerate(grid):
             row_chars = []
             for c_idx, ch in enumerate(row_str):
                 row_chars.append(ch)
@@ -158,11 +177,54 @@ class Lobby:
                     self.solid_rects.append(rect)
                 elif ch == "T":
                     self.torches.append((rect.x, rect.y))
+                    self.solid_rects.append(rect.inflate(-10, -10))
                 elif ch == "K":
                     self.consoles.append(rect)
                     self.solid_rects.append(rect.inflate(-6, -8))
+                elif ch in prop_map:
+                    self.static_props.append((rect, prop_map[ch]))
+                    self.solid_rects.append(rect.inflate(-8, -8))
+                elif ch in ("1", "2", "3"):
+                    self.banners.append((rect, int(ch) - 1))
+                elif ch == "V":
+                    self.trophy_rect = rect
+                    self.solid_rects.append(rect.inflate(-10, -10))
                 elif ch == "G":
                     self.ghost_spawn = (float(rect.centerx), float(rect.centery))
+
+                # Auto-tile royal red carpet so gold trim ONLY appears on outer perimeter
+                if is_rug(r_idx, c_idx):
+                    up = is_rug(r_idx - 1, c_idx)
+                    dn = is_rug(r_idx + 1, c_idx)
+                    lt = is_rug(r_idx, c_idx - 1)
+                    rt = is_rug(r_idx, c_idx + 1)
+                    if not up and not lt:
+                        key = "rug_tl"
+                    elif not up and not rt:
+                        key = "rug_tr"
+                    elif not dn and not lt:
+                        key = "rug_bl"
+                    elif not dn and not rt:
+                        key = "rug_br"
+                    elif not up:
+                        key = "rug_top"
+                    elif not dn:
+                        key = "rug_bottom"
+                    elif not lt:
+                        key = "rug_left"
+                    elif not rt:
+                        key = "rug_right"
+                    elif not is_rug(r_idx - 1, c_idx - 1):
+                        key = "rug_itl"
+                    elif not is_rug(r_idx - 1, c_idx + 1):
+                        key = "rug_itr"
+                    elif not is_rug(r_idx + 1, c_idx - 1):
+                        key = "rug_ibl"
+                    elif not is_rug(r_idx + 1, c_idx + 1):
+                        key = "rug_ibr"
+                    else:
+                        key = "rug_center"
+                    self.carpet_tiles.append((rect.x, rect.y, key))
             self.floor_grid.append(row_chars)
 
     def on_enter(self, keep_possessed: str | None = None) -> None:
@@ -399,7 +461,7 @@ class Lobby:
             if self.possessed_char is None:
                 if self.portal_warn_cd <= 0.0:
                     self.assets.play_sfx("ui_locked")
-                    self._show_toast("Possess a vessel (Harold, MJ, or Bai) before entering the portal!", 2.5)
+                    self._show_toast("Possess a vessel (Harold, MJ, Bai, or Dale) before entering the portal!", 2.5)
                     self.portal_warn_cd = 1.6
             else:
                 self.assets.play_sfx("portal_open")
@@ -413,38 +475,59 @@ class Lobby:
     # -----------------------------------------------------------------------
     # Rendering (Sanctuary Floor, Pedestals, Portal, Actors, Inspection Card & HUD)
     # -----------------------------------------------------------------------
-    def draw(self, surface: pygame.Surface) -> None:
+    def draw(self, surface: pygame.Surface, has_jareds_mask: bool = False) -> None:
         surface.fill(settings.COLOR_OUTLINE)
         ts = settings.TILE_SIZE
         lt = self.assets.lobby_tiles
         pulse = (math.sin(self.timer * 5.0) + 1.0) * 0.5
 
-        # 1. Sanctuary Floor & Woven Rug
+        # 1. Sanctuary Floor & Clean Auto-Tiled Royal Carpet Runner
         for r_idx, row_chars in enumerate(self.floor_grid):
             y = settings.HUD_HEIGHT + r_idx * ts
-            for c_idx, ch in enumerate(row_chars):
+            for c_idx in range(len(row_chars)):
                 x = c_idx * ts
-                if ch == "R":
-                    surface.blit(lt["rug_center"], (x, y))
-                elif ch == "r":
-                    surface.blit(lt["rug_edge"], (x, y))
-                else:
-                    surface.blit(lt["floors"][(r_idx * 5 + c_idx * 7) % 4], (x, y))
+                surface.blit(lt["floors"][(r_idx * 5 + c_idx * 7) % 4], (x, y))
 
-        # 2. Vessel Rune Pedestals
+        for rx, ry, rug_key in self.carpet_tiles:
+            surface.blit(lt[rug_key], (rx, ry))
+
+        # 2. Vessel Rune Pedestals (4 symmetrical stations)
         for cid, v in self.vessels.items():
             col, row = v.cfg["lobby_tile"]
             surface.blit(lt["pedestals"][cid], (col * ts, settings.HUD_HEIGHT + row * ts))
 
-        # 3. Walls, Consoles, Flickering Torches & Ornate Lobby Sector Portal
+        # 3. Walls, Hanging Banners, Props, Consoles, Braziers, Trophy Pedestal & Sector Portal
         for rect, variant in self.wall_tiles:
             surface.blit(lt["walls"][variant], rect.topleft)
+
+        for rect, banner_idx in self.banners:
+            surface.blit(lt["banners"][banner_idx], rect.topleft)
+
+        for rect, prop_key in self.static_props:
+            surface.blit(lt[prop_key], rect.topleft)
+
+        cons_idx = int(self.timer * 4.0) % len(lt["consoles"])
         for rect in self.consoles:
-            surface.blit(lt["console"], rect.topleft)
+            surface.blit(lt["consoles"][cons_idx], rect.topleft)
 
         torch_idx = int(self.timer * 8.0) % len(lt["torches"])
         for tx, ty in self.torches:
             surface.blit(lt["torches"][torch_idx], (tx, ty))
+
+        # Trophy Pedestal (empty velvet stand initially -> floating glowing Jared's Mask once earned!)
+        if self.trophy_rect is not None:
+            surface.blit(lt["trophy_pedestal"], self.trophy_rect.topleft)
+            if has_jareds_mask:
+                m_idx = int(self.timer * 6.0) % len(self.assets.jareds_mask_frames)
+                m_img = self.assets.jareds_mask_frames[m_idx]
+                bob = int(round(math.sin(self.timer * 4.5) * 3))
+                surface.blit(m_img, m_img.get_rect(center=(self.trophy_rect.centerx, self.trophy_rect.top + 8 + bob)))
+                t_lbl = self.assets.fonts["small"].render("JARED'S MASK", True, settings.COLOR_AMBER)
+                surface.blit(t_lbl, t_lbl.get_rect(center=(self.trophy_rect.centerx, self.trophy_rect.bottom + 10)))
+            else:
+                if math.hypot(self.trophy_rect.centerx - self.x, self.trophy_rect.centery - self.y) < 115.0:
+                    t_lbl = self.assets.fonts["small"].render("EMPTY TROPHY STAND", True, settings.COLOR_TEXT_DIM)
+                    surface.blit(t_lbl, t_lbl.get_rect(center=(self.trophy_rect.centerx, self.trophy_rect.bottom + 10)))
 
         port_idx = int(self.timer * 7.0) % len(lt["portal"])
         surface.blit(lt["portal"][port_idx], self.portal_rect.topleft)
@@ -586,7 +669,7 @@ class Lobby:
         draw_hud_plate(surface, self._hud_center_plate, settings.COLOR_WALL_TOP)
         c_title = self.assets.fonts["hud"].render("SANCTUARY LOBBY", True, settings.COLOR_WHITE)
         c_sub = self.assets.fonts["small"].render(
-            "Walk up to Harold, MJ, or Bai -> Possess -> Enter Top Portal",
+            "Walk up to Harold, MJ, Bai, or Dale -> Possess -> Enter Top Portal",
             True,
             settings.COLOR_TEXT_DIM,
         )

@@ -175,7 +175,7 @@ class MainMenu:
         sub_bar = pygame.Rect(banner_rect.x + 44, banner_rect.bottom - 32, banner_rect.w - 88, 22)
         pygame.draw.rect(surface, (14, 18, 30), sub_bar)
         subtitle = self.assets.fonts["small"].render(
-            "2D TOP-DOWN DUNGEON SHOOTER  //  HAROLD · MJ · BAI VS JAREDIANS",
+            "2D TOP-DOWN DUNGEON SHOOTER  //  HAROLD · MJ · BAI · DALE VS JAREDIANS",
             True,
             settings.COLOR_AMBER,
         )
