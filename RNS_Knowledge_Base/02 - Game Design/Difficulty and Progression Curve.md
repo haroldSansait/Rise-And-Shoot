@@ -36,9 +36,9 @@ All balance numbers live in `core/settings.py` so the team can tune gameplay in 
 
 ## Vessel Balance Notes (post-balance pass)
 - **Harold:** Pistol `1.5` dmg for precision beside the AK-47; Reinforcements (`6.5s` active / `15s` CD).
-- **MJ:** Vandal buffed (`2.5` dmg / `0.24s` CD); Jett reworked to `6.5s` self-empowerment (`14s` CD, 3x `Left Shift` Wind Dash + `3.0`-dmg piercing kunai at `0.28s` interval).
+- **MJ:** Vandal buffed (`2.5` dmg / `0.24s` CD); Jett reworked to `6.5s` self-empowerment (`14s` CD, 3x `Left Shift` Wind Dash + `3.0`-dmg piercing kunai at `0.25s` interval).
 - **Bai:** speed `225`, faster M16 cycle (`0.36s`), Kanlaon `6.0s` / `15s` CD with slower meteors (`0.65s`).
-- **Dale:** Glock 17 buffed (`1.8` dmg / `0.18s` CD) and Sniper Rifle buffed (`8.5` dmg / `0.75s` CD) for Boss DPS; Dark Mode `3.0s` / `14s` CD (stealth + `1.1x` dmg intact).
+- **Dale:** Glock 17 tuned (`1.62` dmg / `0.18s` CD, `9.0` DPS) and Sniper Rifle tuned (`8.0` dmg / `0.75s` CD) for Boss DPS; Dark Mode `3.0s` / `14s` CD (stealth + `1.1x` dmg intact).
 
 ## Boss Fairness Levers
 - Orb barrage pulse spacing: `0.35s` (P2), `0.28s` (P3); Phase 3 fires one barrage per cycle.

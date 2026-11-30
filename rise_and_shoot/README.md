@@ -49,9 +49,9 @@ Each defender features unique **HP**, **Silver Shield** (absorbs damage first; d
 | Character | HP | Shield | Speed | Slot 1 Weapon | Slot 2 Weapon | Signature Ability (`E` / `Shift`) |
 | :--- | :---: | :---: | :---: | :--- | :--- | :--- |
 | **Harold** *(Balanced Tactician)* | `10` | `5` | `230` | **Pistol** (`0.22s`, `1.5` dmg) | **AK-47** (`0.11s`, `1` dmg, `±7°` spread) | **Reinforcements** (`15s` CD, `6.5s`) — summons **3 Red-Bandana Soldiers** (`Pistol`, `AK-47`, or `Scatter Shotgun`) |
-| **MJ** *(Agile Duelist)* | `8` | `5` | `265` | **Vandal** (`0.24s`, `2.5` dmg) | **Karambit** (`0.26s`, `2` dmg, **deflects bullets**) | **Jett** (`14s` CD, `6.5s`) — **3x Wind Dash** on `Left Shift` (`0.20s` i-frames) + piercing cyan **Jett kunai** (`0.28s`, `3` dmg, `2`-pierce) |
+| **MJ** *(Agile Duelist)* | `8` | `5` | `265` | **Vandal** (`0.24s`, `2.5` dmg) | **Karambit** (`0.26s`, `2` dmg, **deflects bullets**) | **Jett** (`14s` CD, `6.5s`) — **3x Wind Dash** on `Left Shift` (`0.20s` i-frames) + piercing cyan **Jett kunai** (`0.25s`, `3` dmg, `2`-pierce) |
 | **Bai** *(Heavy Brawler)* | `12` | `6` | `225` | **Bisaya Gun (M16)** (`0.36s`, 3-round burst) | **Hands Melee** (`0.22s`, `2` dmg, knockback + **deflects bullets**) | **Kanlaon** (`15s` CD, `6.0s`) — erupts **Mt. Kanlaon**, raining player-safe AoE meteors (`3` dmg) |
-| **Dale** *(Stealth Ops)* | `8` | `4` | `255` | **Glock 17** (`0.18s`, `1.8` dmg) | **Sniper Rifle** (`0.75s`, `8.5` dmg, **pierces up to 3 enemies**) | **Dark Mode** (`14s` CD, `3.0s`) — **true stealth invisibility** (enemies lose aggro, **+10% weapon damage**) |
+| **Dale** *(Stealth Ops)* | `8` | `4` | `255` | **Glock 17** (`0.18s`, `1.62` dmg) | **Sniper Rifle** (`0.75s`, `8.0` dmg, **pierces up to 3 enemies**) | **Dark Mode** (`14s` CD, `3.0s`) — **true stealth invisibility** (enemies lose aggro, **+10% weapon damage**) |
 
 ---
 

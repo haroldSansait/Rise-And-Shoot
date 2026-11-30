@@ -82,6 +82,11 @@ Append a short entry after every authorized coding or asset session (Mandatory R
 - **Summary:** Reverted fire cooldowns only (preserving damage buffs): Dale's Glock 17 (`0.18s` CD, `1.8` dmg) and Sniper Rifle (`0.75s` CD, `8.5` dmg); MJ's Vandal (`0.24s` CD, `2.5` dmg). Pre-cached `AssetManager.jett_kunai_mini` (`50%` scale, `24x24`) for MJ's compact orbiting halo above his head, and slowed Jett kunai fire rate to `0.28s`.
 - **Verified By:** `python -m py_compile`, AST one-way import check, and headless Pygame smoke test.
 
+## 2026-11-30 — Final Micro-Balance (Dale Sniper/Glock & MJ Jett 12 DPS)
+- **Files Changed:** `core/settings.py`, `rise_and_shoot/README.md`, `RNS_Knowledge_Base/02 - Game Design/Combat Mechanics.md`, `RNS_Knowledge_Base/02 - Game Design/Difficulty and Progression Curve.md`, `RNS_Knowledge_Base/07 - History/Implementation Logs.md`.
+- **Summary:** Final micro-balance pass: Dale's Sniper Rifle (`8.5 -> 8.0` dmg, `0.75s` CD) and Glock 17 (`1.8 -> 1.62` dmg, `0.18s` CD = `9.0` DPS); MJ's Jett Daggers (`0.28s -> 0.25s` CD, `3.0` dmg = `12.0` DPS).
+- **Verified By:** `python -m py_compile` across all `.py` files, AST one-way import check, and headless Pygame config check.
+
 ---
 
 ### Entry Template

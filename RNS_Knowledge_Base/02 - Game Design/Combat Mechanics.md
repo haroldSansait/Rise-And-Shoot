@@ -28,11 +28,11 @@ updated: 2026-11-30
 | Character | HP | Shield | Speed | Slot 1 | Slot 2 | Signature Ability |
 | :--- | :---: | :---: | :---: | :--- | :--- | :--- |
 | **Harold** — Balanced Tactician | `10` | `5` | `230` | **Pistol** (`0.22s`, `1.5` dmg) | **AK-47** (`0.11s`, `1` dmg, `7°` spread) | **Reinforcements** — `6.5s` duration, `15s` CD; 3 red-bandana soldier allies |
-| **MJ** — Agile Duelist | `8` | `5` | `265` | **Vandal** (`0.24s`, `2.5` dmg) | **Karambit** (`0.26s`, `2` dmg melee, deflects) | **Jett** — `6.5s` duration, `14s` CD; self-empowerment: **3x Wind Dash** (`Left Shift`, `0.20s` i-frames) + piercing kunai (`0.28s`, `3` dmg, `820 px/s`, `2`-pierce) |
+| **MJ** — Agile Duelist | `8` | `5` | `265` | **Vandal** (`0.24s`, `2.5` dmg) | **Karambit** (`0.26s`, `2` dmg melee, deflects) | **Jett** — `6.5s` duration, `14s` CD; self-empowerment: **3x Wind Dash** (`Left Shift`, `0.20s` i-frames) + piercing kunai (`0.25s`, `3` dmg, `820 px/s`, `2`-pierce) |
 | **Bai** — Heavy Brawler | `12` | `6` | `225` | **Bisaya Gun / M16** (`0.36s` cycle, 3-round burst, `1` dmg) | **Hands** (`0.22s`, `2` dmg melee, knockback, deflects) | **Kanlaon** — `6.0s` duration, `15s` CD; meteors every `0.65s` (`3` dmg, `68 px` AoE, player-safe) |
-| **Dale** — Stealth Ops | `8` | `4` | `255` | **Glock 17** (`0.18s`, `1.8` dmg) | **Sniper Rifle** (`0.75s`, `8.5` dmg, pierces up to `3`) | **Dark Mode** — `3.0s` duration, `14s` CD; true stealth (enemies lose aggro) + `1.1x` damage |
+| **Dale** — Stealth Ops | `8` | `4` | `255` | **Glock 17** (`0.18s`, `1.62` dmg) | **Sniper Rifle** (`0.75s`, `8.0` dmg, pierces up to `3`) | **Dark Mode** — `3.0s` duration, `14s` CD; true stealth (enemies lose aggro) + `1.1x` damage |
 
-Role notes: Harold's Pistol (`1.5`) stays a precision tool beside the AK-47's volume; Dale's Glock (`1.8` / `0.18s`) and Sniper (`8.5` / `0.75s`) plus MJ's Vandal (`2.5` / `0.24s`) keep their single-target Boss DPS competitive with Harold and Bai while preserving original weapon cadences; Dark Mode's short `3.0s` window rewards aggressive opening shots rather than permanent invisibility.
+Role notes: Harold's Pistol (`1.5`) stays a precision tool beside the AK-47's volume; Dale's Glock (`1.62` / `0.18s`) and Sniper (`8.0` / `0.75s`) plus MJ's Vandal (`2.5` / `0.24s`) keep their single-target Boss DPS competitive with Harold and Bai while preserving original weapon cadences; Dark Mode's short `3.0s` window rewards aggressive opening shots rather than permanent invisibility.
 
 ## 4. Projectiles & Cover
 - **Player Bullets:** speeds and damage come from `WEAPON_CONFIGS` (e.g., Pistol `560 px/s`, Sniper `920 px/s`); destroyed on walls (`#`), cover (`C`), props, or enemies. Weapon damage is multiplied by `damage_multiplier` (`1.1x` while Dale is in Dark Mode).
