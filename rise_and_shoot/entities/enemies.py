@@ -22,7 +22,13 @@ from entities.world_objects import AerialMissileStrike, Bullet, OneShotVFX
 class Enemy:
     """Data-driven Jaredian enemy supporting Scout, Trooper, Guard, and Brute AI."""
 
-    def __init__(self, enemy_type: str, spawn_center: tuple[float, float], assets) -> None:
+    def __init__(
+        self,
+        enemy_type: str,
+        spawn_center: tuple[float, float],
+        assets,
+        damage_mult: float = 1.0,
+    ) -> None:
         self.enemy_type = enemy_type
         self.stats = settings.ENEMY_STATS[enemy_type]
         self.assets = assets
@@ -34,6 +40,9 @@ class Enemy:
 
         self.hp = float(self.stats["hp"])
         self.max_hp = float(self.stats["hp"])
+        # Per-level scaling applies to projectile + contact/charge damage (clean 1-decimal values)
+        self.damage = round(float(self.stats.get("damage", 1)) * damage_mult, 1)
+        self.contact_base_damage = round(1.0 * damage_mult, 1)
         self.alive = True
         self.dying = False
         self.hit_flash_timer = 0.0
@@ -59,11 +68,11 @@ class Enemy:
         self.telegraph_end = (self.x, self.y)
 
     @property
-    def contact_damage(self) -> int:
-        """Brute charges deal 2 Hearts; standard contact deals 1 Heart."""
+    def contact_damage(self) -> float:
+        """Brute charges deal the scaled charge damage; standard contact deals scaled 1 Heart."""
         if self.enemy_type == "brute" and self.dash_state == "dash":
-            return int(self.stats.get("damage", 2))
-        return 1
+            return self.damage
+        return self.contact_base_damage
 
     def take_damage(self, amount: float, vfx_out: list[OneShotVFX]) -> None:
         if self.dying or not self.alive:
@@ -185,7 +194,7 @@ class Enemy:
                             self.rect.centerx, self.rect.centery,
                             math.cos(self.pending_shot_angle) * spd,
                             math.sin(self.pending_shot_angle) * spd,
-                            "enemy", self.assets, damage=self.stats.get("damage", 1),
+                            "enemy", self.assets, damage=self.damage,
                         )
                     )
                     self.assets.play_sfx("enemy_shoot")
@@ -214,7 +223,7 @@ class Enemy:
                         Bullet(
                             self.rect.centerx, self.rect.centery,
                             math.cos(ang) * spd, math.sin(ang) * spd,
-                            "enemy", self.assets, damage=self.stats.get("damage", 1),
+                            "enemy", self.assets, damage=self.damage,
                         )
                     )
                     self.assets.play_sfx("enemy_shoot")
@@ -233,7 +242,7 @@ class Enemy:
                         Bullet(
                             self.rect.centerx, self.rect.centery,
                             math.cos(ang) * spd, math.sin(ang) * spd,
-                            "enemy", self.assets, damage=self.stats.get("damage", 1),
+                            "enemy", self.assets, damage=self.damage,
                         )
                     )
                     self.assets.play_sfx("enemy_shoot")
@@ -577,6 +586,9 @@ class JaredianGeneral:
                 self.radial_angle_offset += math.pi / float(self.orb_barrage_count)
                 self.orb_barrage_remaining -= 1
                 self.orb_barrage_timer = self.orb_barrage_interval
+                if self.orb_barrage_remaining == 0:
+                    # Fair window to reposition & counterattack before the next attack begins
+                    self.attack_timer = max(self.attack_timer, float(self.stats["orb_recovery"]))
                 self.animator.set_state("attack", force_reset=True)
 
         self.attack_timer -= dt
@@ -691,13 +703,13 @@ class JaredianGeneral:
             return
 
         self.animator.set_state("attack", force_reset=True)
-        max_minions = int(self.stats.get("boss_max_minions", 6))
+        max_minions = int(self.stats["boss_max_minions"])
         active_minions = sum(1 for m in minions_out if m.alive and not m.dying) + len(self.pending_minion_spawns)
 
         if self.phase == 2:
             step = self.pattern_toggle % 4
             if step == 0:
-                # Overwhelming 3-pulse rotating circular energy orb barrage (13 orbs/ring, 0.22s apart)
+                # Overwhelming 3-pulse rotating circular energy orb barrage (13 orbs/ring, 0.35s apart)
                 self._start_orb_barrage(
                     int(self.stats["p2_orb_pulses"]),
                     int(self.stats["p2_orb_count"]),
@@ -714,10 +726,10 @@ class JaredianGeneral:
                 self._launch_aerial_barrage(cx, cy, int(self.stats["aerial_barrage_count_p2"]), playfield)
                 self.assets.play_sfx("boss_missile")
             else:
-                # Reinforcements: summon 2-3 Scouts & Troopers (or extra orb barrage if capped)
+                # Reinforcements: summon 1-2 Scouts & Troopers (or extra orb barrage if capped)
                 slots = max(0, max_minions - active_minions)
                 if slots > 0:
-                    want = min(slots, random.choice([2, 3]))
+                    want = min(slots, random.randint(*self.stats["p2_summon_range"]))
                     self._queue_minion_reinforcements(want, ("scout", "trooper"), playfield)
                     self.assets.play_sfx("portal_open")
                 else:
@@ -732,9 +744,9 @@ class JaredianGeneral:
             self.attack_timer = self.stats["p2_cooldown"]
 
         else:
-            # Phase 3 Overdrive Mech: Frequent 4-pulse orb barrages (15 orbs/ring, 0.18s apart) + Dual Missiles + Aerial (5) + Minions/Dash
+            # Phase 3 Overdrive Mech: Frequent a single 4-pulse orb barrage per cycle (15 orbs/ring, 0.28s apart) + Dual Missiles + Aerial (5) + Minions/Dash
             step = self.pattern_toggle % 5
-            if step in (0, 3):
+            if step == 0:
                 self._start_orb_barrage(
                     int(self.stats["p3_orb_pulses"]),
                     int(self.stats["p3_orb_count"]),
@@ -754,7 +766,7 @@ class JaredianGeneral:
             else:
                 slots = max(0, max_minions - active_minions)
                 if slots > 0:
-                    want = min(slots, random.choice([3, 4]))
+                    want = min(slots, random.randint(*self.stats["p3_summon_range"]))
                     self._queue_minion_reinforcements(want, ("scout", "trooper", "guard"), playfield)
                     self.assets.play_sfx("portal_open")
                     self.attack_timer = self._get_p3_cooldown()

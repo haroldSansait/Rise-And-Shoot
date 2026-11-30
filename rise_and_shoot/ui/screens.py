@@ -649,7 +649,7 @@ class ControlsScreen:
             ("Space", "Fire (Auto-Aim Nearest Enemy)"),
             ("Left Click", "Fire (Manual Mouse Aim)"),
             ("Q / Right Click / Scroll", "Switch Weapon"),
-            ("E / Left Shift", "Activate Signature Ability"),
+            ("E / Left Shift", "Ability (Shift: MJ Dash)"),
         ]),
         ("SANCTUARY LOBBY", settings.COLOR_AMBER, [
             ("E / Enter / Left Click", "Possess Vessel"),

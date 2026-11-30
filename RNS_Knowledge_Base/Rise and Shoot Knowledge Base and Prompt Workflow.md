@@ -26,8 +26,8 @@ updated: 2026-11-28
 
 ## 3. Core Gameplay & Content Map
 - [[Combat Mechanics]] — 8-way `dt` movement, nearest-enemy auto-aim via `math.atan2`/`math.hypot`, cover collisions, i-frames
-- [[Enemy Roster]] — Hero Defender, Jaredian Scout, Jaredian Trooper, Jaredian Guard, Jaredian Brute, Jaredian General
-- [[Five-Level Campaign]] — Five progressive single-screen chambers, 1 new mechanic per level, portal unlock flow
+- [[Enemy Roster]] — Playable Vessels (Harold, MJ, Bai, Dale), Jaredian Scout, Trooper, Guard, Brute, Jaredian General
+- [[Five-Level Campaign]] — Five progressive extended scrolling chambers (`26x16` to `34x20`), destructibles/traps, portal unlock flow
 - [[Boss Fight Design]] — Jaredian General 3-phase encounter (100%–66%–33%–0%), color shift, hit-flash, `pygame.draw.rect` health bar
 - [[Difficulty and Progression Curve]] — HP, speed, wave count, and trap timing balance levers
 

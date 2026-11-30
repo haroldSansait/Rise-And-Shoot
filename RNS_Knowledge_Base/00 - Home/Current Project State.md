@@ -1,29 +1,29 @@
 ---
 tags: [home, status]
-updated: 2026-11-28
+updated: 2026-11-30
 ---
 
 # Current Project State
 
-**Last Updated:** 2026-11-28
-**Current Phase:** Transitioning from Week 1 (Design & Plan) -> Week 2 (Build & Analyze)
+**Last Updated:** 2026-11-30
+**Current Phase:** Feature & Balance Build Complete (100% across all 7 weighted rubric categories) -> Preparing Clean-Copy ZIP Test, Video Demo & Final Polish
 **Master Workflow:** [[Rise and Shoot Knowledge Base and Prompt Workflow]]
 
 ## Completed So Far
 - [x] Selected genre: Top-Down Dungeon Shooter (*Soul Knight*-inspired) — see [[Soul Knight Reference Analysis]].
 - [x] Locked game identity: **Rise and Shoot**, enemies = **Jaredians** (`Scout`, `Trooper`, `Guard`, `Brute`), final boss = **Jaredian General**.
-- [x] Drafted and exported the Game Design Document PDF covering 5 progressive levels and 3 boss phases.
-- [x] Installed and verified Python + Pygame inside **Antigravity IDE**.
-- [x] Initialized the `RNS_Knowledge_Base` Obsidian vault as canonical documentation.
+- [x] Refactored into layered package architecture (`main.py`, `core/`, `ui/`, `entities/`, `scenes/`) with strictly one-way imports.
+- [x] Built interactive **Sanctuary Lobby** (`scenes/lobby.py`) with Ghost possession, 4 playable vessels (**Harold**, **MJ**, **Bai**, **Dale**), auto-tiled royal red carpet, and **Trophy Pedestal**.
+- [x] Built extended scrolling **Levels 1–5** (`scenes/level.py`, `core/camera.py`) with animated machinery, destructible crates (`+2 HP` medkit drops), chain-detonating barrels, timed floor traps, and progressive `enemy_damage_mult` (`1.0x` to `1.5x`).
+- [x] Built **Jaredian General** boss encounter (`scenes/boss.py`) with animated Intro Cutscene, 3 phases (Human Form -> Open-Cockpit Battle Mech -> Overdrive Mech), `Groom`, Aerial Sky-Drop Missile Barrage, and `Jared's Mask` loot drop.
+- [x] Wired **35 Helton Yan SFX (`CC-BY 4.0`)**, **3 looping BGM tracks** (`8bit Bossa`, `Battle in the winter`, `Orbital Colossus_0`) with non-blocking `dt` fades, plus `ControlsScreen`, `SettingsScreen`, `CreditsScreen`, and fixed `VictoryScreen`.
+- [x] Completed **Silver Shield & Full Balance Pass** (non-regenerating Silver Shield + HP carry-over, character/weapon/ability tuning, Boss minion cap `3` + orb spacing `0.35s`/`0.28s` + `1.7s` recovery, and progressive Level 1–5 enemy damage scaling).
+- [x] Synced `README.md`, `assets/CREDITS.txt`, and `RNS_Knowledge_Base/` documentation 1:1 with the codebase.
 
-## Immediate Next Actions (Build Order)
-1. **Scaffold project folder** matching [[Script Architecture]] (`main.py`, `settings.py`, `menu.py`, `level.py`, `boss.py`, `screens.py`, `assets/`, `tools/`).
-2. **Generate initial pixel-art assets** using [[Neon Pipeline Hub]] (`tools/generate_assets.py`) for Hero, 4 Jaredian tiers, Jaredian General, dungeon tiles, crates/pillars, spikes, bullets, and portal.
-3. **Implement core loop + Main Menu + Level Select locks** (20% progress milestone).
-4. **Implement Pause, Game Over, Victory overlays** (10% progress milestone -> 30% total).
-5. **Implement reusable `level.py` + Level 1** (38% total), then populate Levels 2–5 data configs in `settings.py` (70% total).
-6. **Implement `boss.py`** for the 3-phase Jaredian General fight (85% total).
-7. **Wire full sprite animations, SFX, `CREDITS.txt`, and `README.md`** (100%).
+## Remaining Submission Tasks
+1. **Final Peer Playtest & Regression Check:** Verify full run from `MAIN_MENU` -> `LOBBY` -> Levels 1–5 -> `BOSS_FIGHT` -> `VICTORY` -> `LOBBY` Trophy Pedestal.
+2. **Clean-Copy ZIP Test:** Unzip `rise_and_shoot/` into a fresh directory and run `python main.py` to confirm zero path/import issues.
+3. **Record 3–5 Min 1080p MP4 Video Demo:** Cover Main Menu, Lobby possession, Locked Level feedback, Levels 1–5 mechanics, Boss Cutscene + 3 phases + HP bar, Pause/Game Over/Victory, and Credits.
 
 ## Current Blockers
-- None yet. Track any emerging bugs in [[Known Issues]].
+- None. Track any emerging bugs in [[Known Issues]].

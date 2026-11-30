@@ -29,6 +29,7 @@ from entities.world_objects import (
     OneShotVFX,
 )
 from ui.widgets import (
+    LevelIntroBadge,
     draw_beveled_panel,
     draw_hp_shield_bars,
     draw_hud_plate,
@@ -128,6 +129,7 @@ class BossFight:
 
         self.callout_text = ""
         self.callout_timer = 0.0
+        self.intro_badge: LevelIntroBadge | None = None
         self.mouse_aim_active = False
         self.mouse_pos = (settings.SCREEN_WIDTH // 2, settings.SCREEN_HEIGHT // 2)
 
@@ -160,6 +162,14 @@ class BossFight:
             self.callout_text = "FINAL ENCOUNTER: JAREDIAN GENERAL — PHASE 1"
             self.callout_timer = 2.4
             self.assets.play_sfx("boss_phase")
+            self.intro_badge = LevelIntroBadge(
+                tag="FINAL SECTOR",
+                title="JAREDIAN GENERAL",
+                subtitle="Phase 1 — The Reckoning",
+                fonts=self.assets.fonts,
+                accent_color=settings.COLOR_CRIMSON,
+                center_y=166,
+            )
         else:
             self.cutscene_timer = 0.0
             self.cutscene_chars = 0
@@ -180,7 +190,10 @@ class BossFight:
             elif event.key == pygame.K_q:
                 self.player.switch_weapon()
             elif event.key in (pygame.K_e, pygame.K_LSHIFT):
-                self.player.trigger_ability(self.abilities, self.solid_rects, self.playfield, self.vfx)
+                if event.key == pygame.K_LSHIFT and self.player.is_jett_active:
+                    self.player.trigger_jett_dash(self.vfx)
+                else:
+                    self.player.trigger_ability(self.abilities, self.solid_rects, self.playfield, self.vfx)
         elif event.type == pygame.MOUSEMOTION:
             if self.viewport_rect.collidepoint(event.pos):
                 self.mouse_aim_active = True
@@ -268,6 +281,8 @@ class BossFight:
     ) -> str | None:
         if self.callout_timer > 0.0:
             self.callout_timer = max(0.0, self.callout_timer - dt)
+        if self.intro_badge is not None:
+            self.intro_badge.update(dt)
 
         for m in self.machineries:
             m.update(dt)
@@ -636,6 +651,8 @@ class BossFight:
         # 9. Beveled Top Boss HUD & Bottom-Left Loadout Plate
         self._draw_boss_hud(surface)
         self.player.draw_loadout_hud(surface)
+        if self.intro_badge is not None:
+            self.intro_badge.draw(surface)
 
         if self.callout_timer > 0.0 and self.callout_text:
             col = settings.COLOR_VIOLET if "GROOM" in self.callout_text else settings.COLOR_AMBER

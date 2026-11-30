@@ -179,6 +179,14 @@ def draw_pixel_crosshair(surface: pygame.Surface, pos: tuple[int, int]) -> None:
 # ---------------------------------------------------------------------------
 # Stacked HP & Silver Shield Bars (Shared by Level & BossFight Top-Left HUD)
 # ---------------------------------------------------------------------------
+def format_stat(value: float) -> str:
+    """Show whole values as integers ('10') and fractional ones with 1 decimal ('8.5')."""
+    rounded = round(float(value), 1)
+    if rounded == int(rounded):
+        return str(int(rounded))
+    return f"{rounded:.1f}"
+
+
 def draw_hp_shield_bars(
     surface: pygame.Surface,
     plate_rect: pygame.Rect,
@@ -203,7 +211,7 @@ def draw_hp_shield_bars(
     if hp_fill > 0:
         pygame.draw.rect(surface, settings.COLOR_HP_FILL, (hp_rect.x, hp_rect.y, hp_fill, hp_rect.h))
         pygame.draw.rect(surface, settings.COLOR_HP_HI, (hp_rect.x, hp_rect.y, hp_fill, 3))
-    hp_txt = font_small.render(f"HP  {int(math.ceil(hp))}/{max_hp}", True, settings.COLOR_WHITE)
+    hp_txt = font_small.render(f"HP  {format_stat(hp)}/{max_hp}", True, settings.COLOR_WHITE)
     surface.blit(hp_txt, hp_txt.get_rect(center=hp_rect.center))
 
     # Bottom Bar: Metallic Silver Shield Bar (refills between levels)
@@ -217,7 +225,7 @@ def draw_hp_shield_bars(
         pygame.draw.rect(surface, settings.COLOR_SHIELD_HI, (sh_rect.x, sh_rect.y, sh_fill, 3))
         pygame.draw.rect(surface, settings.COLOR_SHIELD_DARK, (sh_rect.x, sh_rect.bottom - 3, sh_fill, 3))
     sh_txt_col = settings.COLOR_OUTLINE if sh_ratio > 0.45 else settings.COLOR_WHITE
-    sh_txt = font_small.render(f"SHD {int(math.floor(shield + 0.05))}/{max_shield}", True, sh_txt_col)
+    sh_txt = font_small.render(f"SHD {format_stat(shield)}/{max_shield}", True, sh_txt_col)
     surface.blit(sh_txt, sh_txt.get_rect(center=sh_rect.center))
 
 
@@ -284,4 +292,92 @@ def draw_offscreen_indicators(
         pygame.draw.polygon(surface, settings.COLOR_OUTLINE, poly, 4)
         pygame.draw.polygon(surface, fill_col, poly)
         pygame.draw.polygon(surface, rim_col, poly, 1)
+
+
+# ---------------------------------------------------------------------------
+# Animated Level / Boss Intro Badge (Zero Per-Frame Allocations)
+# ---------------------------------------------------------------------------
+class LevelIntroBadge:
+    """Pre-rendered animated level/boss intro badge (fade-in -> hold -> fade-out)."""
+
+    FADE_IN_TIME = 0.30
+    HOLD_END_TIME = 1.65
+    TOTAL_DURATION = 2.30
+
+    def __init__(
+        self,
+        tag: str,
+        title: str,
+        subtitle: str,
+        fonts: dict[str, pygame.font.Font],
+        accent_color: tuple[int, int, int] = settings.COLOR_AMBER,
+        center_y: int = 166,
+    ) -> None:
+        self.center_y = center_y
+        self.timer = 0.0
+        self.is_done = False
+        self._alpha = 0
+        self._y_offset = 10.0
+
+        tag_surf = fonts["small"].render(tag.upper(), True, accent_color)
+        title_surf = fonts["menu"].render(title.upper(), True, settings.COLOR_WHITE)
+        sub_surf = fonts["body"].render(subtitle, True, (196, 212, 232))
+
+        panel_w = max(360, tag_surf.get_width() + 64, title_surf.get_width() + 64, sub_surf.get_width() + 64)
+        panel_h = 92
+        pad_x, pad_y = 10, 10
+
+        # Pre-render complete beveled badge once onto a single SRCALPHA surface
+        self._surface = pygame.Surface((panel_w + pad_x * 2, panel_h + pad_y * 2), pygame.SRCALPHA)
+        panel_rect = pygame.Rect(pad_x, pad_y, panel_w, panel_h)
+
+        draw_beveled_panel(
+            self._surface,
+            panel_rect,
+            fill_color=(18, 22, 36),
+            border_color=accent_color,
+            highlight_color=settings.COLOR_BEVEL_LIGHT,
+            shadow_color=settings.COLOR_BEVEL_SHADOW,
+            corner_accents=True,
+            accent_color=accent_color,
+        )
+        draw_corner_brackets(self._surface, panel_rect, accent_color, length=12, thickness=2, pad=5)
+
+        cx = panel_rect.centerx
+        self._surface.blit(tag_surf, tag_surf.get_rect(center=(cx, panel_rect.y + 18)))
+
+        rule_w = min(panel_w - 48, max(180, title_surf.get_width() + 24))
+        rule_y = panel_rect.y + 30
+        pygame.draw.line(self._surface, accent_color, (cx - rule_w // 2, rule_y), (cx + rule_w // 2, rule_y), 1)
+
+        self._surface.blit(title_surf, title_surf.get_rect(center=(cx, panel_rect.y + 49)))
+        self._surface.blit(sub_surf, sub_surf.get_rect(center=(cx, panel_rect.y + 73)))
+
+    def update(self, dt: float) -> None:
+        """Advance intro badge animation by dt (freezes cleanly when game is paused)."""
+        if self.is_done:
+            return
+        self.timer += dt
+        if self.timer < self.FADE_IN_TIME:
+            t = self.timer / self.FADE_IN_TIME
+            self._alpha = int(round(255.0 * t))
+            self._y_offset = 10.0 * (1.0 - t)
+        elif self.timer < self.HOLD_END_TIME:
+            self._alpha = 255
+            self._y_offset = 0.0
+        elif self.timer < self.TOTAL_DURATION:
+            t = (self.timer - self.HOLD_END_TIME) / (self.TOTAL_DURATION - self.HOLD_END_TIME)
+            self._alpha = max(0, int(round(255.0 * (1.0 - t))))
+            self._y_offset = -8.0 * t
+        else:
+            self._alpha = 0
+            self.is_done = True
+
+    def draw(self, surface: pygame.Surface) -> None:
+        """Blit the pre-rendered badge with its current alpha and vertical offset."""
+        if self.is_done or self._alpha <= 0:
+            return
+        self._surface.set_alpha(self._alpha)
+        rect = self._surface.get_rect(center=(settings.SCREEN_WIDTH // 2, int(round(self.center_y + self._y_offset))))
+        surface.blit(self._surface, rect)
 

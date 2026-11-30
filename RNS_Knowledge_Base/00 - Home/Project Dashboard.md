@@ -1,6 +1,6 @@
 ---
 tags: [home, dashboard, hub]
-updated: 2026-11-28
+updated: 2026-11-30
 ---
 
 # Rise and Shoot — Project Dashboard
@@ -20,18 +20,26 @@ updated: 2026-11-28
 
 ---
 
+## Development Team
+- **Vinz Avila**
+- **Dale Clarence Mago**
+- **Harold Kent Sansait**
+- **Mark Joseph Songcog**
+
+---
+
 ## Live Progress Tracker (Course Scoring Weights)
 
 | Feature | Weight | Status | Target Owner |
 | :--- | :---: | :---: | :--- |
-| Main Menu (`Start`, `Level Select`, `Quit` via Arrow/Enter) | 10% | Planned | Lead Programmer |
-| Level Select with Lock Rule (greyed-out locked levels) | 10% | Planned | Level Designer |
-| Levels 1 to 5 (8% each, single reusable `level.py`) | 40% | Planned | Level Designer + Lead |
-| Final Boss Fight (Jaredian General, 3 phases + HP bar) | 15% | Planned | Level Designer + Lead |
-| Pause (`Esc`), Game Over, and Victory Screens | 10% | Planned | Lead Programmer |
-| Assets, Animations, SFX & `CREDITS.txt` | 10% | In Prep | Artist & Asset Manager |
-| Code Organization & `README.md` | 5% | In Prep | QA & Documentation Lead |
-| **Total Calculated Progress** | **100%** | **0% built (Week 1 Design Complete)** | — |
+| Main Menu (`Start`, `Level Select`, `Controls`, `Settings`, `Credits`, `Quit`) + Sanctuary Lobby | 10% | **Complete (10%)** | Development Team |
+| Level Select with Lock Rule (greyed-out locked levels + Boss gate) | 10% | **Complete (10%)** | Development Team |
+| Levels 1 to 5 (8% each, single reusable `scenes/level.py` + `core/camera.py`) | 40% | **Complete (40%)** | Development Team |
+| Final Boss Fight (Jaredian General: Cutscene, 3 phases, `Groom`, Aerial Barrage, Mask Drop) | 15% | **Complete (15%)** | Development Team |
+| Pause (`Esc`), Game Over, Victory, Controls, Settings & Credits Screens | 10% | **Complete (10%)** | Development Team |
+| Assets, Animations, 35 SFX, 3 BGM Tracks & `CREDITS.txt` | 10% | **Complete (10%)** | Development Team |
+| Code Organization (`core/ui/entities/scenes/main.py`) & `README.md` | 5% | **Complete (5%)** | Development Team |
+| **Total Calculated Progress** | **100%** | **100% Complete (Feature & Balance Build Verified)** | — |
 
 ---
 

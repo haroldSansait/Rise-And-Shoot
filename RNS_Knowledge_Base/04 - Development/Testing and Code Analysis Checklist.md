@@ -1,34 +1,36 @@
 ---
-tags: [development, qa, testing, code-analysis]
-updated: 2026-11-28
+tags: [development, qa, testing, rubric]
+updated: 2026-11-30
 ---
 
 # Testing and Code Analysis Checklist
 
-## Part 1 — Instructor 6-Point Code Analysis Audit (Week 2)
-Verify every single item before the instructor review session:
+Use this checklist before **every milestone**, before the **Instructor Code Analysis**, and before **Final Submission**.
 
-- [ ] **1. Structure:** One file per screen (`main.py`, `settings.py`, `menu.py`, `level.py`, `boss.py`, `screens.py`), reusable functions/classes, zero copy-pasted level code.
-- [ ] **2. Game Loop:** `Events -> Update -> Draw -> Flip` run in strict order; all movement, timers, and animations use `dt`.
-- [ ] **3. Controls:** Held keys move the player smoothly, one-time `KEYDOWN` events handle menus & `Esc` pause, screen/arena limits prevent escaping bounds.
-- [ ] **4. Assets:** Images and sounds load **once** before the loop, paths use `os.path.join`, and `.convert()` / `.convert_alpha()` are called properly after `set_mode()`.
-- [ ] **5. Level Logic:** Level 1 unlocked by default; locked levels appear grey and cannot be selected; clearing Level `n` unlocks `n+1`; progress persists when returning to Main Menu; Boss opens ONLY after Level 5.
-- [ ] **6. Readability:** Clear descriptive names, concise helpful comments, zero dead/commented-out junk code, complete `assets/CREDITS.txt` and `README.md`.
+## Instructor 6-Point Code Analysis Audit
+- [x] **1. Structure:** Layered package architecture (`main.py`, `core/`, `ui/`, `entities/`, `scenes/`) with strictly one-way imports (`core -> ui / entities -> scenes -> main.py`), reusable `scenes/level.py`, zero copy-pasted level code.
+- [x] **2. Game Loop:** `Events -> Update(dt) -> Draw -> Flip` run in strict order; all movement, timers, BGM fades, camera lerp, and `SpriteAnimator` steps use `dt` (capped at `MAX_DT = 0.05s`).
+- [x] **3. Controls:** Held keys move the player smoothly, `Camera.screen_to_world()` keeps mouse aim accurate on scrolling maps, one-time `KEYDOWN` events handle menus & `Esc` pause, wall/playfield clamping prevents escaping bounds.
+- [x] **4. Assets:** Images, BGM paths, and 35 SFX load **once** before the loop via `os.path.join` relative to `PROJECT_ROOT`, with `.convert()` / `.convert_alpha()` called after `pygame.display.set_mode()`.
+- [x] **5. Level Logic:** Level 1 unlocked by default; locked levels appear grey and cannot be selected; clearing Level `n` unlocks `n+1`; progress persists when returning to Main Menu; Boss opens ONLY after Level 5.
+- [x] **6. Readability:** Clear descriptive names, concise helpful comments, zero dead/commented-out junk code, complete `assets/CREDITS.txt` and `README.md`.
 
 ---
 
-## Part 2 — Functional Playtest Matrix (Peer Playtest)
+## Functional Playtest Matrix
+Run through this exact flow before recording the video or submitting the ZIP:
 
-| Test Case | Expected Result | Pass? |
+| Test Case | Expected Behavior | Status |
 | :--- | :--- | :---: |
-| Main Menu arrow keys + Enter | Navigates `Start`, `Level Select`, `Quit` cleanly | [ ] |
-| Locked level click/Enter | Grey visual, blocked selection, feedback shown | [ ] |
-| Level 1 -> Level 5 full clear | Each level introduces its new mechanic and unlocks next via portal | [ ] |
+| Main Menu arrow keys / mouse + Enter | Navigates `Start`, `Level Select`, `Controls`, `Settings`, `Credits`, `Quit` cleanly | [ ] |
+| Sanctuary Lobby Ghost possession | Ghost floats, possesses any of the 4 vessels (`Harold`, `MJ`, `Bai`, `Dale`), ejects with `G`, enters Sector Portal | [ ] |
+| Locked level click/Enter | Grey visual, blocked selection, `"LOCKED — Clear Level X first!"` toast + `ui_locked.wav` | [ ] |
+| Level 1 -> Level 5 full clear | Scrolling camera, destructibles, traps, `1.0x–1.5x` enemy damage, HP carry-over & Shield refill, unlocks next via portal | [ ] |
 | Return to Main Menu mid-run | Previously unlocked levels remain unlocked | [ ] |
-| `Esc` during gameplay & Boss | Opens Pause; `Resume` continues from exact positions/HP | [ ] |
-| Lose all lives (`0` hearts) | Opens Game Over with working `Retry` and `Main Menu` | [ ] |
-| Boss Phase 1 -> 2 -> 3 | Health bar shrinks smoothly (`pygame.draw.rect`); P2 changes color + adds pattern; P3 combines patterns + flashes white on hit | [ ] |
-| Defeat Jaredian General | Opens Victory screen and returns cleanly to Main Menu | [ ] |
-| Clean-Copy ZIP run | Runs from fresh folder with zero path errors | [ ] |
+| `Esc` during gameplay & Boss | Opens Pause (`Resume`, `Restart`, `Controls`, `Settings`, `Main Menu`); `Resume` continues from exact positions/HP | [ ] |
+| Lose all HP (`hp <= 0.0`) | Opens Game Over with working `Retry` and `Main Menu` | [ ] |
+| Boss Cutscene & Phase 1 -> 2 -> 3 | Intro dialogue advances cleanly; HP bar shrinks smoothly; P1 Human -> P2 Mech -> P3 Overdrive + `Groom` + Aerial Barrage + 3-minion cap | [ ] |
+| Defeat Jaredian General & Claim Mask | Drops `Jared's Mask`, Victory screen shows `LOOT OBTAINED: JARED'S MASK`, Trophy Pedestal updates in Lobby | [ ] |
+| Clean-Copy ZIP run | Runs from fresh folder with zero path errors (`python main.py`) | [ ] |
 
-Related: [[Progress Scoring and Rubric]] · [[Known Issues]] · [[Backup Procedures]]
+Related: [[Mandatory Rules]] · [[Known Issues]] · [[Progress Scoring and Rubric]]

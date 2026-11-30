@@ -1,31 +1,48 @@
 ---
 tags: [design, balancing, tuning]
-updated: 2026-11-28
+updated: 2026-11-30
 ---
 
 # Difficulty and Progression Curve
 
-All balance numbers live in `settings.py` so the team can tune gameplay in seconds during peer playtesting without touching logic files.
+All balance numbers live in `core/settings.py` so the team can tune gameplay in seconds during peer playtesting without touching logic files.
 
-## Tuning Targets
-- **Target Run Length (Levels 1–5 + Boss):** ~4 to 6 minutes for a skilled player (fits cleanly inside the 3–5 min video demonstration and 5 min live demo).
-- **Per-Level Clear Time:** 30–60 seconds.
-- **Boss Fight Duration:** 45–75 seconds (around `60 HP` at `~4.5` shots/sec max DPS, accounting for dodging and cover).
+## Tuning Levers (all data-driven)
+| Lever | Where | Notes |
+| :--- | :--- | :--- |
+| Enemy HP / speed / damage | `ENEMY_STATS` | Scout `5 HP`, Trooper `7`, Guard `10`, Brute `16` |
+| **Per-level enemy damage** | `LEVEL_CONFIGS[n]["enemy_damage_mult"]` | `1.0, 1.1, 1.2, 1.35, 1.5` |
+| Waves & counts | `LEVEL_CONFIGS[n]["waves"]` | `13, 17, 22, 26, 32` enemies |
+| Hazard timing | `LEVEL_CONFIGS[n]["trap_cycle"]` | L4 `2.0 / 0.6 / 1.2s`, L5 `2.2 / 0.6 / 1.1s` |
+| Vessel survivability | `CHARACTER_CONFIGS` | HP `8–12`, Shield `4–6`, Speed `225–265` |
+| Weapon / ability power | `WEAPON_CONFIGS`, `ABILITY_CONFIGS` | See [[Combat Mechanics]] |
+| Boss pressure | `BOSS_STATS` | Phase cadence, orb spacing, recovery, minion cap |
 
 ## Progression Scaling Table
 
-| Level | Waves | Total Enemies | Enemy Bullet Speed | Hazard Cycle (`Safe / Warn / Active`) | Expected Feel |
-| :---: | :---: | :---: | :---: | :---: | :--- |
-| 1 | 1 | 5 Scouts | N/A | None | Instant empowerment, teaches auto-aim |
-| 2 | 2 | 4 Scouts, 3 Troopers | `230 px/s` | None | Introduces cover & dodging shots |
-| 3 | 2 | 3 Guards, 4 Troopers | `250 px/s` | None | Tighter positioning, flanking patrols |
-| 4 | 2 | 4 Guards, 4 Troopers | `265 px/s` | `2.2s / 0.6s / 1.2s` | Spatial awareness + floor timing |
-| 5 | 3 | 3 Scouts, 4 Troopers, 3 Guards, 2 Brutes | `280 px/s` | `2.0s / 0.6s / 1.2s` | High-energy climax gauntlet |
-| Boss | 3 Phases | 1 General (+ up to 2 Scouts in P2) | `260–330 px/s` | None (4 cover pillars) | Memorable bullet-hell finale |
+| Level | Map | Waves | Total Enemies | Enemy Mix | Enemy Dmg Mult | Hazards | Expected Feel |
+| :---: | :---: | :---: | :---: | :--- | :---: | :--- | :--- |
+| 1 | `26x16` | 2 | 13 | Scouts | `1.0x` | None | Instant empowerment, teaches scrolling & props |
+| 2 | `28x18` | 3 | 17 | Scouts, Troopers | `1.1x` | None | Introduces cover, destructibles, dodging shots |
+| 3 | `30x18` | 3 | 22 | Troopers, Guards | `1.2x` | None | Tighter positioning, burst-firing patrols |
+| 4 | `32x20` | 4 | 26 | Scouts, Troopers, Guards | `1.35x` | `2.0s / 0.6s / 1.2s` spikes | Spatial awareness + floor timing |
+| 5 | `34x20` | 4 | 32 | Scouts, Troopers, Guards, Brutes | `1.5x` | `2.2s / 0.6s / 1.1s` spikes | High-energy climax gauntlet |
+| Boss | `24x16` | 3 phases | General `220 HP` | + `1–2` (P2) / `2` (P3) minions, max `3` alive | base | — | Pattern-reading finale |
 
-## Playtest Adjustment Knobs (`settings.py`)
-- If testers die too fast on Level 2+: increase `PLAYER_LIVES` from `5` to `6`, or raise `PLAYER_IFRAMES` from `1.0s` to `1.25s`.
-- If Level 5 drags too long: lower `BRUTE_HP` from `7` to `5` or reduce Wave 3 count.
-- If Boss Phase 3 feels unfair: increase gap between Phase 3 attacks from `1.0s` to `1.25s` and widen radial bullet spacing.
+## Survivability Model
+- Damage drains the **Silver Shield** first, then HP. The Shield never regenerates mid-level but **refills each level**; **HP carries over**, so attrition across Levels 1–5 matters going into the boss.
+- Because enemy damage scales (up to `1.5x`, Brute charge `3.0`), a high-HP vessel (Bai `12 HP / 6 SHD`) absorbs more mistakes while glass-cannon vessels (MJ / Dale `8 HP`) trade survivability for speed or stealth.
+- Medkits (`+2 HP`, `22%` per broken crate) are the only mid-level healing.
 
-Related: [[Five-Level Campaign]] · [[Boss Fight Design]] · [[Testing and Code Analysis Checklist]]
+## Vessel Balance Notes (post-balance pass)
+- **Harold:** Pistol `1.5` dmg for precision beside the AK-47; Reinforcements (`6.5s` active / `15s` CD).
+- **MJ:** Vandal buffed (`2.5` dmg / `0.24s` CD); Jett reworked to `6.5s` self-empowerment (`14s` CD, 3x `Left Shift` Wind Dash + `3.0`-dmg piercing kunai at `0.28s` interval).
+- **Bai:** speed `225`, faster M16 cycle (`0.36s`), Kanlaon `6.0s` / `15s` CD with slower meteors (`0.65s`).
+- **Dale:** Glock 17 buffed (`1.8` dmg / `0.18s` CD) and Sniper Rifle buffed (`8.5` dmg / `0.75s` CD) for Boss DPS; Dark Mode `3.0s` / `14s` CD (stealth + `1.1x` dmg intact).
+
+## Boss Fairness Levers
+- Orb barrage pulse spacing: `0.35s` (P2), `0.28s` (P3); Phase 3 fires one barrage per cycle.
+- `1.7s` recovery pause after every barrage before the next attack.
+- Minion cap `3`; summons `1–2` (P2) and `2` (P3).
+
+Related: [[Five-Level Campaign]] · [[Enemy Roster]] · [[Boss Fight Design]] · [[Known Issues]]

@@ -1,41 +1,62 @@
 ---
-tags: [design, enemies, jaredians, roster]
-updated: 2026-11-28
+tags: [design, enemies, roster, characters]
+updated: 2026-11-30
 ---
 
-# Enemy Roster — Hero & Jaredian Forces
+# Enemy Roster
 
-All characters share a cohesive humanoid pixel-art silhouette so the player can identify threat types in under half a second by **silhouette + accent color + weapon**.
+All stats below mirror `core/settings.py` (`CHARACTER_CONFIGS`, `ENEMY_STATS`, `BOSS_STATS`). For full playable weapon / ability numbers see [[Combat Mechanics]].
 
-## Playable Hero
-| Unit | Role | HP / Lives | Speed | Weapon | Visual Identity |
-| :--- | :--- | :---: | :---: | :--- | :--- |
-| **Defender (Hero)** | Player | 5 Hearts | `240 px/s` | Auto-aim Pulse Blaster | Cobalt-blue armor, glowing cyan visor, bright scarf/cape accent |
+## Playable Vessels (Sanctuary Lobby)
+
+| Character | HP | Shield | Speed | Weapons | Signature Ability | Accent / Silhouette |
+| :--- | :---: | :---: | :---: | :--- | :--- | :--- |
+| **Harold** (Balanced Tactician) | `10` | `5` | `230` | Pistol (`1.5` dmg) + AK-47 | Reinforcements (`6.5s` / `15s` CD) | Amber-gold eyes |
+| **MJ** (Agile Duelist) | `8` | `5` | `265` | Vandal (`2.5` dmg) + Karambit | Jett (`6.5s` / `14s` CD, 3x Dash + Kunai) | Ice-cyan eyes |
+| **Bai** (Heavy Brawler) | `12` | `6` | `225` | Bisaya Gun M16 (`0.36s` burst cycle) + Hands | Kanlaon (`6.0s` / `15s` CD, `0.65s` meteor interval) | Fiery-orange eyes |
+| **Dale** (Stealth Ops) | `8` | `4` | `255` | Glock 17 (`1.8` dmg) + Sniper Rifle (`8.5` dmg, `3`-pierce) | Dark Mode (`3.0s` / `14s` CD, stealth + `1.1x` dmg) | Neon-violet eyes |
+
+Each vessel sits dormant on a Lobby pedestal until the Ghost possesses it (`dormant` -> `eyes_ignite` -> `idle`).
 
 ---
 
 ## Jaredian Invader Tiers (Levels 1–5)
 
-| Enemy | First Seen | HP | Speed | Behavior / AI | Visual Silhouette & Palette |
-| :--- | :---: | :---: | :---: | :--- | :--- |
-| **Jaredian Scout** | Level 1 | 2 | `95 px/s` | Slow direct chase toward player; contact damage only. | Compact humanoid invader, slate armor, neon-lime visor, light baton/claws |
-| **Jaredian Trooper** | Level 2 | 3 | `80 px/s` | Keeps mid-range distance (`200–300 px`), pauses briefly (telegraph), fires single crimson plasma bolt. | Medium armor, crimson shoulder pads & visor, plasma rifle |
-| **Jaredian Guard** | Level 3 | 4 | `110 px/s` (patrol) / `145 px/s` (chase) | Patrols waypoints back and forth; switches to aggressive chase + short burst when player enters detection radius (`220 px`). | Tall helm crest, amber/orange visor, shield-arm silhouette |
-| **Jaredian Brute** | Level 5 (and late Lv 4 optional) | 7 | `75 px/s` walk / `340 px/s` dash | Heavy charger: stops for `0.65s` (flashes amber telegraph line), then dashes fast along locked vector until hitting wall/cover. | Broad bulky torso (`24x24` or `32x32` native cell), heavy dark-violet/crimson plating |
+Base values; each level multiplies damage by `enemy_damage_mult` (`1.0`, `1.1`, `1.2`, `1.35`, `1.5`).
+
+| Enemy | First Seen | HP | Speed | Base Damage | Behavior / AI | Hitbox |
+| :--- | :---: | :---: | :---: | :---: | :--- | :---: |
+| **Jaredian Scout** | Level 1 | `5` | `115 px/s` | `1` (contact) | Direct chase toward the player; contact damage only. | `28x30` |
+| **Jaredian Trooper** | Level 2 | `7` | `88 px/s` | `1` (shot) | Keeps `185–295 px` range, `0.28s` telegraph, fires a bolt (`295 px/s`) every `1.35s`. | `28x32` |
+| **Jaredian Guard** | Level 3 | `10` | `118 px/s` patrol / `162 px/s` chase | `1` (shot) | Patrols lanes; inside `265 px` it chases and fires `2`-round bursts (`0.14s` apart, `310 px/s`) every `1.30s`. | `30x34` |
+| **Jaredian Brute** | Level 5 | `16` | `82 px/s` walk / `375 px/s` dash | `2` (charge) | Within `400 px`: `0.60s` amber telegraph, `0.55s` dash along a locked vector, `1.85s` dash cooldown. | `44x48` |
+
+All Jaredians **lose aggro and wander confused** while Dale is invisible in Dark Mode.
+
+### Damage by Level (`round(base * mult, 1)`)
+| Level | Mult | Scout / Trooper / Guard | Brute charge |
+| :---: | :---: | :---: | :---: |
+| 1 | `1.0x` | `1.0` | `2.0` |
+| 2 | `1.1x` | `1.1` | `2.2` |
+| 3 | `1.2x` | `1.2` | `2.4` |
+| 4 | `1.35x` | `1.4` | `2.7` |
+| 5 | `1.5x` | `1.5` | `3.0` |
 
 ---
 
 ## Final Boss
 
-| Unit | First Seen | HP | Size | Behavior / AI | Visual Identity |
-| :--- | :---: | :---: | :---: | :--- | :--- |
-| **Jaredian General** | Boss Chamber (post-Lv 5) | 60 (tunable) | `48x48` native (`144x144` display at 3x) or `32x32` at 3x (`96x96`) | 3-phase bullet-hell & tactical arena commander — see [[Boss Fight Design]]. | Commanding horned/crested general armor, flowing commander cape, dual energy cannons; shifts palette in Phase 2 (`crimson -> blazing gold/magenta`), flashes pure white on hit |
+| Unit | First Seen | HP | Behavior / AI | Visual Identity |
+| :--- | :---: | :---: | :--- | :--- |
+| **Jaredian General** | Boss Chamber (after Level 5) | `220` | 3-phase commander: Phase 1 Human Form (heavy `2`-dmg aimed pistol) -> Phase 2 Open-Cockpit Battle Mech -> Phase 3 Overdrive Mech; `Groom` heal/buff, minion reinforcements (cap `3`), Aerial Sky-Drop Barrage — see [[Boss Fight Design]]. | Human sprite `32x32` cells (`jared_human_sheet.png`); Mech phases `48x48` cells (`jaredian_general_p2.png` / `p3.png`); intro portrait `64x64` cells; flashes white on hit. |
 
 ## Sprite Sheet Coverage Requirements
-Every unit above requires these minimum animation rows (see [[Sprite Sheet Packing and Slicing Standards]]):
-- **Row 0:** `idle` (2–4 frames)
+Standard Jaredians use 4 animation rows (see [[Sprite Sheet Packing and Slicing Standards]]):
+- **Row 0:** `idle` (4 frames)
 - **Row 1:** `walk` (4 frames)
-- **Row 2:** `attack` / `telegraph` (2–4 frames)
-- **Row 3:** `hit` / `death` (2–4 frames)
+- **Row 2:** `attack` / telegraph (4 frames)
+- **Row 3:** `hit` (2 frames) / `death` (4 frames)
+
+Playable vessels use a 6-row sheet (`dormant`, `eyes_ignite`, `idle`, `walk`, `attack`, and `ability` / `hit` / `death` sharing row 5).
 
 Related: [[Combat Mechanics]] · [[Five-Level Campaign]] · [[Boss Fight Design]] · [[Art Direction]]

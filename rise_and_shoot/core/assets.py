@@ -219,20 +219,12 @@ class AssetManager:
         self.jareds_mask_frames = slice_row(mask_sheet, 0, 24, 24, 4, scale=self.scale, with_flash=False)["right"]
         self.jareds_mask_icon = slice_row(mask_sheet, 0, 24, 24, 1, scale=2, with_flash=False)["right"][0]
 
-        # 1d. Ability Summons (NPA Red-Bandana Soldier, Jett, Mt. Kanlaon)
+        # 1d. Ability Summons (Reinforcements Red-Bandana Soldier, Mt. Kanlaon)
         npa_sheet = load_image("sprites", "summon_npa_soldier.png", alpha=True)
         self.character_anims["npa_soldier"] = {
             "idle": {**slice_row(npa_sheet, 0, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 6.0, "loop": True},
             "walk": {**slice_row(npa_sheet, 1, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 10.0, "loop": True},
             "shoot": {**slice_row(npa_sheet, 2, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 14.0, "loop": False},
-        }
-
-        jett_sheet = load_image("sprites", "summon_jett.png", alpha=True)
-        self.character_anims["jett"] = {
-            "idle": {**slice_row(jett_sheet, 0, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 8.0, "loop": True},
-            "wind_dash": {**slice_row(jett_sheet, 1, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 14.0, "loop": True},
-            "throw_knives": {**slice_row(jett_sheet, 2, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 16.0, "loop": False},
-            "vanish": {**slice_row(jett_sheet, 3, 24, 24, 4, scale=self.scale, with_flash=False), "fps": 12.0, "loop": False},
         }
 
         kanlaon_sheet = load_image("sprites", "summon_kanlaon.png", alpha=True)
@@ -296,6 +288,11 @@ class AssetManager:
         fx_sheet = load_image("vfx", "effects.png", alpha=True)
         ab_sheet = load_image("vfx", "ability_vfx.png", alpha=True)
         self.projectiles["jett_kunai"] = slice_row(ab_sheet, 2, 24, 24, 4, scale=self.scale, with_flash=False)["right"]
+        # Pre-cached 50%-scale mini kunai indicator (24x24) for MJ's orbiting halo
+        kunai_base = self.projectiles["jett_kunai"][0]
+        self.jett_kunai_mini = pygame.transform.scale(
+            kunai_base, (max(1, kunai_base.get_width() // 2), max(1, kunai_base.get_height() // 2))
+        )
 
         self.vfx = {
             "muzzle": {

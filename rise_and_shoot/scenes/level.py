@@ -26,6 +26,7 @@ from entities.world_objects import (
     OneShotVFX,
 )
 from ui.widgets import (
+    LevelIntroBadge,
     draw_beveled_panel,
     draw_hp_shield_bars,
     draw_hud_plate,
@@ -90,6 +91,7 @@ class Level:
         self.bullets: list[Bullet] = []
         self.vfx: list[OneShotVFX] = []
 
+        self.enemy_damage_mult = float(self.config["enemy_damage_mult"])
         self.waves = self.config["waves"]
         self.total_waves = len(self.waves)
         self.current_wave_idx = 0
@@ -100,6 +102,14 @@ class Level:
         self.hint_timer = settings.HINT_BANNER_DURATION
         self.callout_text = ""
         self.callout_timer = 0.0
+        self.intro_badge = LevelIntroBadge(
+            tag=f"SECTOR {level_num:02d}",
+            title=f"LEVEL {level_num} — {self.config['name']}",
+            subtitle=self.config["subtitle"],
+            fonts=assets.fonts,
+            accent_color=settings.COLOR_AMBER,
+            center_y=166,
+        )
         self.mouse_aim_active = False
         self.mouse_pos = (settings.SCREEN_WIDTH // 2, settings.SCREEN_HEIGHT // 2)
 
@@ -192,7 +202,7 @@ class Level:
 
     def _spawn_wave_immediate(self, wave_idx: int) -> None:
         for e_type, sx, sy in self._plan_wave_spawns(wave_idx):
-            self.enemies.append(Enemy(e_type, (sx, sy), self.assets))
+            self.enemies.append(Enemy(e_type, (sx, sy), self.assets, self.enemy_damage_mult))
 
     def _detonate_barrel(self, barrel: ExplosiveBarrel) -> None:
         """Explode a hazard barrel: 8 AoE dmg to enemies, shatter crates, chain nearby barrels."""
@@ -241,7 +251,10 @@ class Level:
             elif event.key == pygame.K_q:
                 self.player.switch_weapon()
             elif event.key in (pygame.K_e, pygame.K_LSHIFT):
-                self.player.trigger_ability(self.abilities, self.solid_rects, self.playfield, self.vfx)
+                if event.key == pygame.K_LSHIFT and self.player.is_jett_active:
+                    self.player.trigger_jett_dash(self.vfx)
+                else:
+                    self.player.trigger_ability(self.abilities, self.solid_rects, self.playfield, self.vfx)
         elif event.type == pygame.MOUSEMOTION:
             if self.viewport_rect.collidepoint(event.pos):
                 self.mouse_aim_active = True
@@ -269,6 +282,7 @@ class Level:
             self.hint_timer = max(0.0, self.hint_timer - dt)
         if self.callout_timer > 0.0:
             self.callout_timer = max(0.0, self.callout_timer - dt)
+        self.intro_badge.update(dt)
 
         mouse_buttons = pygame.mouse.get_pressed()
         mouse_firing = bool(mouse_buttons[0])
@@ -388,7 +402,7 @@ class Level:
             else:
                 if bullet.rect.colliderect(self.player.rect):
                     bullet.alive = False
-                    if self.player.take_damage(int(bullet.damage)):
+                    if self.player.take_damage(bullet.damage):
                         self.trigger_shake(0.18, 5)
                     if len(self.vfx) < settings.MAX_ACTIVE_VFX:
                         self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
@@ -422,7 +436,7 @@ class Level:
                     if self.wave_delay_timer <= 0.0:
                         self.current_wave_idx += 1
                         for e_type, sx, sy in self.pending_spawns:
-                            self.enemies.append(Enemy(e_type, (sx, sy), self.assets))
+                            self.enemies.append(Enemy(e_type, (sx, sy), self.assets, self.enemy_damage_mult))
                         self.pending_spawns = []
             else:
                 self.room_cleared = True
@@ -539,6 +553,7 @@ class Level:
         # 10. Pinned Top 64px HUD & Bottom-Left Loadout Plate
         self._draw_hud(surface)
         self.player.draw_loadout_hud(surface)
+        self.intro_badge.draw(surface)
 
         # 11. Brief mechanic hint / wave callout banner
         banner_text = ""

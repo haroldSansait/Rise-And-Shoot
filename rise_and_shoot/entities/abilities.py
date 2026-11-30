@@ -1,9 +1,8 @@
 """
 Signature active ability summons and meteor hazards for Rise and Shoot.
 
-Contains AbilityManager plus the three vessel summons:
-- Harold: NPASoldier squad (randomized Pistol, AK-47, or Scatter Shotgun)
-- MJ: JettSummon (wind-dash + piercing Blade Storm kunai)
+Contains AbilityManager plus the two world summons:
+- Harold: NPASoldier squad (Reinforcements: randomized Pistol, AK-47, or Scatter Shotgun)
 - Bai: KanlaonVolcano & MeteorStrike (erupting volcano + player-safe AoE meteors)
 """
 
@@ -33,10 +32,10 @@ def _find_nearest_living(x: float, y: float, targets: list) -> object | None:
 
 
 # ---------------------------------------------------------------------------
-# Harold's Summon: NPA Call Allied Soldier
+# Harold's Summon: Reinforcements Allied Soldier
 # ---------------------------------------------------------------------------
 class NPASoldier:
-    """Allied Red-Bandana Soldier spawned by Harold's 'NPA Call' with randomized weapon."""
+    """Allied Red-Bandana Soldier spawned by Harold's 'Reinforcements' with randomized weapon."""
 
     def __init__(self, spawn: tuple[float, float], duration: float, assets) -> None:
         self.assets = assets
@@ -186,122 +185,6 @@ class NPASoldier:
 
 
 # ---------------------------------------------------------------------------
-# MJ's Summon: Jett Blade Storm Dash
-# ---------------------------------------------------------------------------
-class JettSummon:
-    """Valorant-inspired Jett summoned by MJ: rapid wind dashes + piercing Blade Storm kunai."""
-
-    def __init__(self, spawn: tuple[float, float], duration: float, playfield: pygame.Rect, assets) -> None:
-        self.assets = assets
-        self.x, self.y = float(spawn[0]), float(spawn[1])
-        self.rect = pygame.Rect(0, 0, 26, 28)
-        self.rect.center = (int(self.x), int(self.y))
-
-        self.life = duration
-        self.alive = True
-        self.vanishing = False
-        self.state = "dash"  # "dash", "throw"
-        self.state_timer = 0.12
-        self.dash_target = self._pick_vantage(playfield)
-        self.afterimage_timer = 0.0
-        self.afterimages: list[list] = []  # [x, y, surface, timer]
-
-        self.animator = assets.create_animator("jett", default_state="wind_dash")
-
-    def _pick_vantage(self, playfield: pygame.Rect) -> tuple[float, float]:
-        inner = playfield.inflate(-settings.TILE_SIZE * 3, -settings.TILE_SIZE * 3)
-        return (random.uniform(inner.left, inner.right), random.uniform(inner.top, inner.bottom))
-
-    def update(
-        self,
-        dt: float,
-        targets: list,
-        playfield: pygame.Rect,
-        bullets_out: list[Bullet],
-    ) -> None:
-        # Decay cyan wind afterimages
-        for img_entry in self.afterimages:
-            img_entry[3] -= dt
-        self.afterimages = [a for a in self.afterimages if a[3] > 0.0]
-
-        if self.vanishing:
-            self.animator.update(dt)
-            if self.animator.finished:
-                self.alive = False
-            return
-
-        self.life -= dt
-        if self.life <= 0.0:
-            self.vanishing = True
-            self.animator.set_state("vanish", force_reset=True)
-            return
-
-        cfg = settings.ABILITY_CONFIGS["jett"]
-        if self.state == "dash":
-            dx = self.dash_target[0] - self.x
-            dy = self.dash_target[1] - self.y
-            dist = math.hypot(dx, dy)
-            if dist <= 18.0:
-                self.state = "throw"
-                self.state_timer = 0.36
-                self._throw_blade_storm(targets, bullets_out)
-                self.animator.set_state("throw_knives", force_reset=True)
-            else:
-                step = cfg["dash_speed"] * dt
-                self.x += (dx / dist) * min(dist, step)
-                self.y += (dy / dist) * min(dist, step)
-                self.rect.center = (int(self.x), int(self.y))
-                self.animator.set_facing(dx)
-                self.animator.set_state("wind_dash")
-
-                self.afterimage_timer -= dt
-                if self.afterimage_timer <= 0.0:
-                    self.afterimage_timer = 0.045
-                    ghost_copy = self.animator.get_image().copy()
-                    ghost_copy.set_alpha(115)
-                    self.afterimages.append([self.x, self.y, ghost_copy, 0.22])
-        else:
-            self.state_timer -= dt
-            if self.state_timer <= 0.0:
-                self.state = "dash"
-                self.dash_target = self._pick_vantage(playfield)
-                self.assets.play_sfx("ability_jett")
-
-        self.animator.update(dt)
-
-    def _throw_blade_storm(self, targets: list, bullets_out: list[Bullet]) -> None:
-        target = _find_nearest_living(self.x, self.y, targets)
-        if target is None:
-            return
-        cfg = settings.ABILITY_CONFIGS["jett"]
-        base_ang = math.atan2(target.rect.centery - self.y, target.rect.centerx - self.x)
-        self.animator.set_facing(target.rect.centerx - self.x)
-        for spread_i in (-1, 0, 1):
-            ang = base_ang + spread_i * 0.13
-            vx = math.cos(ang) * cfg["kunai_speed"]
-            vy = math.sin(ang) * cfg["kunai_speed"]
-            bullets_out.append(
-                Bullet(
-                    self.x, self.y, vx, vy, "player", self.assets,
-                    damage=cfg["kunai_damage"], kind="jett_kunai",
-                    pierce=True, rotate_to_vel=True,
-                )
-            )
-        self.assets.play_sfx("ability_jett")
-
-    def draw_trails(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
-        for ax, ay, surf, t in self.afterimages:
-            surf.set_alpha(max(20, int(130 * (t / 0.22))))
-            surface.blit(surf, surf.get_rect(midbottom=(int(ax) + offset[0], int(ay) + 18 + offset[1])))
-
-    def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
-        shadow = self.assets.shadows["small"]
-        surface.blit(shadow, shadow.get_rect(center=(self.rect.centerx + offset[0], self.rect.bottom + offset[1])))
-        img = self.animator.get_image()
-        surface.blit(img, img.get_rect(midbottom=(self.rect.centerx + offset[0], self.rect.bottom + 4 + offset[1])))
-
-
-# ---------------------------------------------------------------------------
 # Bai's Summon: Mt. Kanlaon Volcano & Flaming Meteors
 # ---------------------------------------------------------------------------
 class MeteorStrike:
@@ -401,7 +284,6 @@ class AbilityManager:
     def __init__(self, assets) -> None:
         self.assets = assets
         self.npa_soldiers: list[NPASoldier] = []
-        self.jetts: list[JettSummon] = []
         self.volcanoes: list[KanlaonVolcano] = []
         self.meteors: list[MeteorStrike] = []
         self.craters: list[list] = []  # [x, y, timer]
@@ -426,12 +308,6 @@ class AbilityManager:
             self.npa_soldiers.append(NPASoldier((sx, sy), cfg["duration"], self.assets))
             if len(vfx_out) < settings.MAX_ACTIVE_VFX:
                 vfx_out.append(OneShotVFX(sx, sy, "muzzle", self.assets))
-
-    def spawn_jett(self, player, playfield: pygame.Rect, vfx_out: list[OneShotVFX]) -> None:
-        cfg = settings.ABILITY_CONFIGS["jett"]
-        self.jetts.append(JettSummon((player.x, player.y), cfg["duration"], playfield, self.assets))
-        if len(vfx_out) < settings.MAX_ACTIVE_VFX:
-            vfx_out.append(OneShotVFX(player.x, player.y, "deflect", self.assets))
 
     def spawn_kanlaon(self, player, playfield: pygame.Rect, vfx_out: list[OneShotVFX]) -> None:
         cfg = settings.ABILITY_CONFIGS["kanlaon"]
@@ -458,10 +334,6 @@ class AbilityManager:
         for soldier in self.npa_soldiers:
             soldier.update(dt, targets, solid_rects, playfield, bullets_out, vfx_out)
         self.npa_soldiers = [s for s in self.npa_soldiers if s.alive]
-
-        for jett in self.jetts:
-            jett.update(dt, targets, playfield, bullets_out)
-        self.jetts = [j for j in self.jetts if j.alive]
 
         for vol in self.volcanoes:
             vol.update(dt, targets, playfield, self.meteors)
@@ -492,7 +364,7 @@ class AbilityManager:
         return shake, phase_changed
 
     def get_sortable_entities(self) -> list:
-        return list(self.npa_soldiers) + list(self.jetts)
+        return list(self.npa_soldiers)
 
     def draw_ground(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
         # Fading magma craters
@@ -509,10 +381,6 @@ class AbilityManager:
         # Meteor ground danger circles
         for m in self.meteors:
             m.draw_ground_warning(surface, offset)
-
-        # Jett wind afterimages
-        for j in self.jetts:
-            j.draw_trails(surface, offset)
 
     def draw_air(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
         for m in self.meteors:

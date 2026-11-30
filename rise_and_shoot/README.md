@@ -31,7 +31,7 @@ Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of four uniq
 | Auto-Aim Fire / Melee Swing | `Space` (hold or tap) |
 | Manual Aim Fire / Melee Swing | Left Mouse Click |
 | Switch Weapon (Slot 1 / Slot 2) | `Q`, Right Mouse Click, or Mouse Wheel |
-| Activate Signature Ability | `E` or `Left Shift` |
+| Activate Signature Ability | `E` or `Left Shift` (`Left Shift` also dashes during MJ's Jett) |
 | Possess Vessel (in Sanctuary Lobby) | `E`, `Enter`, or Left Click near Vessel |
 | Eject Back to Ghost (in Lobby) | `G` |
 | Return to Lobby (from Level Select) | `L` or click `[L] CHANGE VESSEL` |
@@ -48,10 +48,10 @@ Each defender features unique **HP**, **Silver Shield** (absorbs damage first; d
 
 | Character | HP | Shield | Speed | Slot 1 Weapon | Slot 2 Weapon | Signature Ability (`E` / `Shift`) |
 | :--- | :---: | :---: | :---: | :--- | :--- | :--- |
-| **Harold** *(Balanced Tactician)* | `10` | `5` | `230` | **Pistol** (`0.22s`, `1` dmg) | **AK-47** (`0.11s`, `1` dmg, `±7°` spread) | **NPA Call** (`12s` CD, `9s`) — summons **3 Red-Bandana Soldiers** (`Pistol`, `AK-47`, or `Scatter Shotgun`) |
-| **MJ** *(Agile Duelist)* | `8` | `5` | `265` | **Vandal** (`0.24s`, `2` dmg) | **Karambit** (`0.26s`, `2` dmg, **deflects bullets**) | **Jett** (`11s` CD, `7.5s`) — wind-dashes firing piercing cyan **Blade Storm kunai** (`2` dmg each) |
-| **Bai** *(Heavy Brawler)* | `12` | `6` | `215` | **Bisaya Gun (M16)** (`0.42s`, 3-round burst) | **Hands Melee** (`0.22s`, `2` dmg, knockback + **deflects bullets**) | **Kanlaon** (`13s` CD, `7.5s`) — erupts **Mt. Kanlaon**, raining player-safe AoE meteors (`3` dmg) |
-| **Dale** *(Stealth Ops)* | `8` | `4` | `255` | **Glock 17** (`0.18s`, `2` dmg) | **Sniper Rifle** (`0.75s`, `6` dmg, **pierces up to 3 enemies**) | **Dark Mode** (`13s` CD, `6.0s`) — **true stealth invisibility** (enemies lose aggro, **+10% weapon damage**) |
+| **Harold** *(Balanced Tactician)* | `10` | `5` | `230` | **Pistol** (`0.22s`, `1.5` dmg) | **AK-47** (`0.11s`, `1` dmg, `±7°` spread) | **Reinforcements** (`15s` CD, `6.5s`) — summons **3 Red-Bandana Soldiers** (`Pistol`, `AK-47`, or `Scatter Shotgun`) |
+| **MJ** *(Agile Duelist)* | `8` | `5` | `265` | **Vandal** (`0.24s`, `2.5` dmg) | **Karambit** (`0.26s`, `2` dmg, **deflects bullets**) | **Jett** (`14s` CD, `6.5s`) — **3x Wind Dash** on `Left Shift` (`0.20s` i-frames) + piercing cyan **Jett kunai** (`0.28s`, `3` dmg, `2`-pierce) |
+| **Bai** *(Heavy Brawler)* | `12` | `6` | `225` | **Bisaya Gun (M16)** (`0.36s`, 3-round burst) | **Hands Melee** (`0.22s`, `2` dmg, knockback + **deflects bullets**) | **Kanlaon** (`15s` CD, `6.0s`) — erupts **Mt. Kanlaon**, raining player-safe AoE meteors (`3` dmg) |
+| **Dale** *(Stealth Ops)* | `8` | `4` | `255` | **Glock 17** (`0.18s`, `1.8` dmg) | **Sniper Rifle** (`0.75s`, `8.5` dmg, **pierces up to 3 enemies**) | **Dark Mode** (`14s` CD, `3.0s`) — **true stealth invisibility** (enemies lose aggro, **+10% weapon damage**) |
 
 ---
 
@@ -74,7 +74,9 @@ All five extended scrolling chambers run through a single reusable `Level` engin
 3. **Level 3 — Patrol Corridor (`30x18`):** 3 waves (22 Troopers & 2-round-burst Guards) patrolling structured lanes.
 4. **Level 4 — Hazard Vault (`32x20`):** 4 waves (26 Scouts, Troopers & Guards) amidst timed floor spike traps.
 5. **Level 5 — Command Gate (`34x20`):** 4 waves (32 mixed enemies including multiple charging Brutes). Clearing Level 5 unlocks the Final Boss.
-6. **Final Boss — Jaredian General (`24x16` Command Chamber):** Opens with an animated **Intro Cutscene** (`"What can you offer?"` -> `"It's time to rise and shine, my love."`), then battles across **3 phases**: Phase 1 **Human Form** (heavy 2-damage aimed Pistol) -> Phase 2 **Battle Mech** (dual shorter-fuse homing missiles, **3-pulse rotating circular energy orb barrages**, **Aerial Sky-Drop Missile Barrage**, and 2–3 minion reinforcements) -> Phase 3 **Overdrive Mech** (+35% speed, +40% fire rate, **4-pulse rotating orb barrages**, dual missiles, 5-missile aerial barrages, and 3–4 minion waves), plus his **"Groom"** heal & 15s DMG/SPD buff. Defeating him drops **Jared's Mask**, displayed on the Sanctuary Lobby Trophy Stand!
+
+Jaredian damage scales per level (`enemy_damage_mult`): L1 `1.0x`, L2 `1.1x`, L3 `1.2x`, L4 `1.35x`, L5 `1.5x` (projectile + contact/charge damage).
+6. **Final Boss — Jaredian General (`24x16` Command Chamber):** Opens with an animated **Intro Cutscene** (`"What can you offer?"` -> `"It's time to rise and shine, my love."`), then battles across **3 phases**: Phase 1 **Human Form** (heavy 2-damage aimed Pistol) -> Phase 2 **Battle Mech** (dual shorter-fuse homing missiles, **3-pulse rotating circular energy orb barrages**, **Aerial Sky-Drop Missile Barrage**, and 1–2 minion reinforcements, max 3 alive; `0.35s` orb pulse spacing + `1.7s` recovery after each barrage) -> Phase 3 **Overdrive Mech** (+35% speed, +40% fire rate, a single **4-pulse rotating orb barrage** per cycle (`0.28s` pulse spacing, `1.7s` recovery), dual missiles, 5-missile aerial barrages, and 2-minion waves), plus his **"Groom"** heal & 15s DMG/SPD buff. Defeating him drops **Jared's Mask**, displayed on the Sanctuary Lobby Trophy Stand!
 
 ---
 
@@ -94,7 +96,7 @@ rise_and_shoot/
 │   ├── __init__.py
 │   ├── player.py              # Player movement, collision, 2-slot weapons, auto-aim/mouse-aim, melee
 │   ├── enemies.py             # Enemy (Scout, Trooper, Guard, Brute) & JaredianGeneral
-│   ├── abilities.py           # AbilityManager (NPA Call, Jett, Kanlaon summons & meteors)
+│   ├── abilities.py           # AbilityManager (Reinforcements, Kanlaon summons & meteors)
 │   └── world_objects.py       # Bullet, FloorTrap, ExitPortal, OneShotVFX
 ├── scenes/
 │   ├── __init__.py

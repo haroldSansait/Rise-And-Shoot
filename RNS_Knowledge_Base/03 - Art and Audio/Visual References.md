@@ -1,23 +1,18 @@
 ---
 tags: [art, references, soul-knight]
-updated: 2026-11-28
+updated: 2026-11-30
 ---
 
-# Visual References
+# Visual References & Style Targets
 
-## Core Inspiration: *Soul Knight*
-- **Readability First:** Dark, clean dungeon floor tiles so bright bullets and small pixel characters pop immediately.
-- **Chunky Chibi/Tactical Proportions:** Slightly oversized heads/helmets make visor colors (`cyan` Hero vs `lime`/`red`/`amber`/`violet` Jaredians) readable even at `16x16` native resolution.
-- **Room Framing:** Strong dark outer dungeon walls framing a single-screen combat arena.
+## *Soul Knight* Style Breakdown (Target Look & Feel)
+- **Chunky Chibi/Tactical Proportions:** Slightly oversized heads/helmets make visor & eye colors (Harold amber, MJ cyan, Bai orange, Dale violet vs Jaredian lime/crimson/amber/violet) readable at `24x24` native resolution (`2x` -> `48x48`).
+- **Camera Framing:** Extended scrolling chambers (`26x16` to `34x20`, plus `24x16` Boss Chamber) framed by dark outer walls and tracked by a smooth clamped 2D camera (`core/camera.py`), plus the `20x12` Sanctuary Lobby.
+- **High-Contrast Combat Readability:** Dark desaturated stone/metal tiles (`#252A3A`) keep glowing plasma bolts, white-core enemy orbs, and telegraph lines unmistakable even during intense boss phases.
 
-## Team Sprite Sheet Reference Structure
-Based on our established Rise and Shoot reference sprites:
-- **Hero Defender:** Compact armored trooper with cyan visor glow and blaster held at side (`idle`, `walk`, `shoot`, `hurt`).
-- **Jaredian Tiers (4 Distinct Escalating Humanoids):**
-  1. `Jaredian Scout` — Light nimble frame, green/lime visor.
-  2. `Jaredian Trooper` — Standard soldier holding red-core blaster, crimson trim.
-  3. `Jaredian Guard` — Helmeted patrol unit with amber visor and forward guard stance.
-  4. `Jaredian Brute` — Oversized heavy charger with broad shoulders and glowing violet core.
-- **Jaredian General (Boss):** Towering armored commander with horned crest, shoulder pauldrons, cape, dual cannons, distinct Phase 2 enraged palette, and white hit-flash silhouette.
+## Key Entity Visual Targets
+- **Playable Vessels (`Harold`, `MJ`, `Bai`, `Dale`):** Distinct silhouettes and eye/visor accents; dormant dark-eyed pose in Lobby that ignites when possessed by the **Ghost**.
+- **Jaredian Scouts / Troopers / Guards / Brutes:** Cohesive dark-slate invader faction separated clearly by scale (`24x24` vs `32x32` Brute) and visor/trim color (`#7CFF5B`, `#FF3B5C`, `#FFB020`, `#B832FF`).
+- **Jaredian General (Boss):** Transitions visually across 3 forms — Human Form (`jared_human_sheet.png`, `32x32`) -> Open-Cockpit Battle Mech (`jaredian_general_p2.png`, `48x48`) -> Overdrive Mech (`jaredian_general_p3.png`, `48x48`), plus `64x64` animated Intro Cutscene portrait and `24x24` `Jared's Mask` trophy drop.
 
-Related: [[Art Direction]] · [[Enemy Roster]] · [[Soul Knight Reference Analysis]]
+Related: [[Art Direction]] · [[Soul Knight Reference Analysis]] · [[Neon Pipeline Hub]]

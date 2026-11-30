@@ -68,6 +68,16 @@ class Player:
         self.ability_active_timer = 0.0
         self.ability_anim_timer = 0.0
 
+        # MJ's Jett self-empowerment state (3 wind dashes + orbiting kunai indicators)
+        self.jett_dash_charges = 0
+        self.jett_dash_timer = 0.0
+        self.jett_dash_lock = 0.0
+        self.jett_dash_dir = (1.0, 0.0)
+        self.jett_afterimages: list[list] = []  # [x, y, surface, timer]
+        self.jett_afterimage_timer = 0.0
+        self.jett_aura_angle = 0.0
+
+        self.move_dir = (0.0, 0.0)
         self.last_aim_dir = (1.0, 0.0)
         self.aim_angle = 0.0
         self.locked_target = None
@@ -90,6 +100,11 @@ class Player:
     def is_invisible(self) -> bool:
         """True while Dale's Dark Mode stealth cloak is active."""
         return self.ability_key == "dark_mode" and self.ability_active_timer > 0.0
+
+    @property
+    def is_jett_active(self) -> bool:
+        """True while MJ's Jett self-empowerment state is active."""
+        return self.ability_key == "jett" and self.ability_active_timer > 0.0
 
     @property
     def damage_multiplier(self) -> float:
@@ -131,7 +146,7 @@ class Player:
         playfield: pygame.Rect,
         vfx_out: list[OneShotVFX],
     ) -> bool:
-        """Activate Harold's NPA Call, MJ's Jett, or Bai's Kanlaon if off cooldown."""
+        """Activate Harold's Reinforcements, MJ's Jett, Bai's Kanlaon, or Dale's Dark Mode."""
         if self.ability_cooldown > 0.0 or self.lives <= 0:
             return False
 
@@ -144,12 +159,35 @@ class Player:
         if self.ability_key == "npa_call":
             abilities.spawn_npa_call(self, solid_rects, playfield, vfx_out)
         elif self.ability_key == "jett":
-            abilities.spawn_jett(self, playfield, vfx_out)
+            self.jett_dash_charges = int(self.ability_cfg.get("dash_charges", 3))
+            self.jett_dash_lock = 0.0
+            self.jett_dash_timer = 0.0
+            if len(vfx_out) < settings.MAX_ACTIVE_VFX:
+                vfx_out.append(OneShotVFX(self.x, self.y, "deflect", self.assets))
         elif self.ability_key == "kanlaon":
             abilities.spawn_kanlaon(self, playfield, vfx_out)
         elif self.ability_key == "dark_mode":
             if len(vfx_out) < settings.MAX_ACTIVE_VFX:
                 vfx_out.append(OneShotVFX(self.x, self.y, "deflect", self.assets))
+        return True
+
+    def trigger_jett_dash(self, vfx_out: list[OneShotVFX]) -> bool:
+        """Execute a Wind Dash burst with brief i-frames while MJ's Jett ability is active."""
+        if not self.is_jett_active or self.jett_dash_charges <= 0 or self.jett_dash_lock > 0.0 or self.lives <= 0:
+            return False
+
+        self.jett_dash_charges -= 1
+        self.jett_dash_timer = float(self.ability_cfg.get("dash_duration", 0.14))
+        self.jett_dash_lock = float(self.ability_cfg.get("dash_lock", 0.25))
+        self.invuln_timer = max(self.invuln_timer, float(self.ability_cfg.get("dash_invuln", 0.20)))
+        if self.move_dir != (0.0, 0.0):
+            self.jett_dash_dir = self.move_dir
+        else:
+            self.jett_dash_dir = (math.cos(self.aim_angle), math.sin(self.aim_angle))
+        self.jett_afterimage_timer = 0.0
+        self.assets.play_sfx(self.ability_cfg["sfx"])
+        if len(vfx_out) < settings.MAX_ACTIVE_VFX:
+            vfx_out.append(OneShotVFX(self.x, self.y, "deflect", self.assets))
         return True
 
     def find_auto_aim_target(self, targets: list) -> object | None:
@@ -167,16 +205,17 @@ class Player:
                 best_target = target
         return best_target
 
-    def take_damage(self, amount: int = 1) -> bool:
+    def take_damage(self, amount: float = 1.0) -> bool:
         """Drain Silver Shield first, then overflow into HP (no mid-level shield regen)."""
         if self.invuln_timer > 0.0 or self.hp <= 0.0:
             return False
         dmg = float(amount)
         absorbed = min(self.shield, dmg)
-        self.shield = max(0.0, self.shield - absorbed)
-        overflow = dmg - absorbed
+        # Round to 2 decimals to strip float drift (e.g. 8.8999999) from 1-decimal damage values
+        self.shield = max(0.0, round(self.shield - absorbed, 2))
+        overflow = round(dmg - absorbed, 2)
         if overflow > 0.0:
-            self.hp = max(0.0, self.hp - overflow)
+            self.hp = max(0.0, round(self.hp - overflow, 2))
         self.invuln_timer = settings.PLAYER_IFRAME_DURATION
         self.hit_flash_timer = settings.HIT_FLASH_DURATION
         self.animator.set_state("hit", force_reset=True)
@@ -220,6 +259,16 @@ class Player:
             self.ability_active_timer = max(0.0, self.ability_active_timer - dt)
         if self.ability_anim_timer > 0.0:
             self.ability_anim_timer = max(0.0, self.ability_anim_timer - dt)
+        if self.jett_dash_lock > 0.0:
+            self.jett_dash_lock = max(0.0, self.jett_dash_lock - dt)
+        for img_entry in self.jett_afterimages:
+            img_entry[3] -= dt
+        self.jett_afterimages = [a for a in self.jett_afterimages if a[3] > 0.0]
+        if self.is_jett_active:
+            self.jett_aura_angle = (self.jett_aura_angle + dt * 4.5) % math.tau
+        elif self.jett_dash_charges > 0 or self.jett_dash_timer > 0.0:
+            self.jett_dash_charges = 0
+            self.jett_dash_timer = 0.0
 
         # 1. Held-key 8-way input with diagonal normalization
         dx, dy = 0.0, 0.0
@@ -237,26 +286,48 @@ class Player:
             mag = math.hypot(dx, dy)
             dx /= mag
             dy /= mag
+            self.move_dir = (dx, dy)
             self.last_aim_dir = (dx, dy)
+        else:
+            self.move_dir = (0.0, 0.0)
 
-        # 2. Axis-separated movement & wall/crate collision (per-character speed)
-        self.x += dx * self.speed * dt
+        # 2. Axis-separated movement & wall/crate collision (or Jett Wind Dash burst)
+        if self.jett_dash_timer > 0.0:
+            dash_dur = max(0.01, float(self.ability_cfg.get("dash_duration", 0.14)))
+            dash_spd = float(self.ability_cfg.get("dash_distance", 160.0)) / dash_dur
+            step_dt = min(dt, self.jett_dash_timer)
+            self.jett_dash_timer = max(0.0, self.jett_dash_timer - dt)
+            move_dx, move_dy = self.jett_dash_dir
+            move_speed = dash_spd
+            self.jett_afterimage_timer -= step_dt
+            if self.jett_afterimage_timer <= 0.0:
+                self.jett_afterimage_timer = 0.045
+                ghost_copy = self.animator.get_image().copy()
+                ghost_copy.fill((110, 245, 255), special_flags=pygame.BLEND_RGB_MULT)
+                ghost_copy.set_alpha(135)
+                self.jett_afterimages.append([self.x, self.y, ghost_copy, 0.22])
+        else:
+            step_dt = dt
+            move_dx, move_dy = dx, dy
+            move_speed = self.speed
+
+        self.x += move_dx * move_speed * step_dt
         self.rect.centerx = int(round(self.x))
         for solid in solid_rects:
             if self.rect.colliderect(solid):
-                if dx > 0:
+                if move_dx > 0:
                     self.rect.right = solid.left
-                elif dx < 0:
+                elif move_dx < 0:
                     self.rect.left = solid.right
                 self.x = float(self.rect.centerx)
 
-        self.y += dy * self.speed * dt
+        self.y += move_dy * move_speed * step_dt
         self.rect.centery = int(round(self.y))
         for solid in solid_rects:
             if self.rect.colliderect(solid):
-                if dy > 0:
+                if move_dy > 0:
                     self.rect.bottom = solid.top
-                elif dy < 0:
+                elif move_dy < 0:
                     self.rect.top = solid.bottom
                 self.y = float(self.rect.centery)
 
@@ -345,6 +416,39 @@ class Player:
         self.attack_anim_timer = 0.14
         self.animator.set_state("attack", force_reset=True)
 
+    def _spawn_jett_kunai(
+        self,
+        angle: float,
+        bullets_out: list[Bullet],
+        vfx_out: list[OneShotVFX],
+    ) -> None:
+        """Fire a high-velocity piercing cyan Jett kunai while MJ's Jett ability is active."""
+        cfg = self.ability_cfg
+        spd = float(cfg.get("kunai_speed", 820.0))
+        vx = math.cos(angle) * spd
+        vy = math.sin(angle) * spd
+        mx = self.rect.centerx + math.cos(angle) * 22.0
+        my = self.rect.centery + math.sin(angle) * 22.0
+
+        bullets_out.append(
+            Bullet(
+                mx, my, vx, vy, "player", self.assets,
+                damage=float(cfg.get("kunai_damage", 3.0)),
+                kind="jett_kunai",
+                pierce=True,
+                max_pierce=int(cfg.get("kunai_pierce", 2)),
+                rotate_to_vel=True,
+            )
+        )
+        if len(vfx_out) < settings.MAX_ACTIVE_VFX:
+            vfx_out.append(OneShotVFX(mx, my, "deflect", self.assets))
+        self.assets.play_sfx(cfg["sfx"])
+        self.fire_cooldown = float(cfg.get("kunai_cooldown", 0.18))
+        self.muzzle_flash_timer = 0.08
+        self.recoil_offset = 3.0
+        self.attack_anim_timer = 0.12
+        self.animator.set_state("attack", force_reset=True)
+
     def _perform_attack(
         self,
         targets: list,
@@ -368,6 +472,11 @@ class Player:
         self.aim_angle = angle
         w_cfg = self.active_weapon
         w_type = w_cfg["type"]
+
+        # While MJ's Jett ability is active, primary ranged fire throws piercing cyan kunai
+        if self.is_jett_active and w_type != "melee":
+            self._spawn_jett_kunai(angle, bullets_out, vfx_out)
+            return False
 
         if w_type == "ranged":
             self._spawn_ranged_round(w_cfg, angle, bullets_out, vfx_out)
@@ -448,6 +557,11 @@ class Player:
     # Rendering (Entity Sprite + Held Weapon + Loadout HUD Plate)
     # -----------------------------------------------------------------------
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
+        # Fading cyan wind afterimages from MJ's Jett dashes
+        for ax, ay, surf, t in self.jett_afterimages:
+            surf.set_alpha(max(20, int(140 * (t / 0.22))))
+            surface.blit(surf, surf.get_rect(midbottom=(int(ax) + offset[0], int(ay) + 18 + offset[1])))
+
         stealth = self.is_invisible
         if not stealth:
             shadow = self.assets.shadows["small"]
@@ -459,7 +573,13 @@ class Player:
             shimmer.center = (self.rect.centerx + offset[0], self.rect.bottom + offset[1])
             pygame.draw.ellipse(surface, (186, 98, 255), shimmer, 1)
 
-        if self.invuln_timer > 0.0 and self.hit_flash_timer <= 0.0:
+        if self.is_jett_active:
+            # Crisp cyan wind aura ring around MJ's feet
+            aura = pygame.Rect(0, 0, 42, 16)
+            aura.center = (self.rect.centerx + offset[0], self.rect.bottom + offset[1])
+            pygame.draw.ellipse(surface, settings.COLOR_CYAN, aura, 2)
+
+        if self.invuln_timer > 0.0 and self.hit_flash_timer <= 0.0 and self.jett_dash_timer <= 0.0:
             if int(self.invuln_timer / settings.PLAYER_BLINK_INTERVAL) % 2 == 0:
                 return
 
@@ -479,6 +599,18 @@ class Player:
             recoil=self.recoil_offset,
             stealth=stealth,
         )
+
+        # Orbiting mini cyan kunai dagger halo above MJ while Jett ability is active
+        if self.is_jett_active:
+            kunai_img = getattr(self.assets, "jett_kunai_mini", None)
+            if kunai_img is not None:
+                cx = self.rect.centerx + offset[0]
+                cy = self.rect.top - 10 + offset[1]
+                for i in range(3):
+                    ang = self.jett_aura_angle + i * (math.tau / 3.0)
+                    kx = cx + math.cos(ang) * 16.0
+                    ky = cy + math.sin(ang) * 5.0
+                    surface.blit(kunai_img, kunai_img.get_rect(center=(int(kx), int(ky))))
 
     def draw_loadout_hud(self, surface: pygame.Surface) -> None:
         """Compact bottom-left beveled plate showing active/secondary weapon & ability cooldown gauge."""
@@ -508,7 +640,10 @@ class Player:
         ready = (self.ability_cooldown <= 0.0)
         active = (self.ability_active_timer > 0.0)
         if active:
-            status_str = f"[E] {ab_name}: ACTIVE"
+            if self.ability_key == "jett":
+                status_str = f"[SHIFT] DASH x{self.jett_dash_charges}"
+            else:
+                status_str = f"[E] {ab_name}: ACTIVE"
             bar_col = settings.COLOR_LIME
             ratio = self.ability_active_timer / max(0.01, self.ability_cfg["duration"])
         elif ready:
