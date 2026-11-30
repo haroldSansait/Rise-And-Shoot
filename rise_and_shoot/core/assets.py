@@ -12,14 +12,22 @@ Golden Rules (Animation Standards.md & SFX Library.md):
 
 from array import array
 import os
+import sys
 import pygame
 
 from core import settings
 
 # ---------------------------------------------------------------------------
-# Root-Relative Asset Paths (Clean-Copy ZIP & Multi-CWD Safe)
+# Root-Relative & PyInstaller-Safe Asset Paths
 # ---------------------------------------------------------------------------
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def get_base_dir() -> str:
+    """Return PyInstaller _MEIPASS bundle dir when frozen, else rise_and_shoot/ root."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return str(sys._MEIPASS)
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+PROJECT_ROOT = get_base_dir()
 ASSETS_DIR = os.path.join(PROJECT_ROOT, "assets")
 
 

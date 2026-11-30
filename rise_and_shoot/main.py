@@ -20,7 +20,7 @@ if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
 
 from core import settings
-from core.assets import AssetManager
+from core.assets import AssetManager, get_base_dir
 from core.progression import ProgressionState
 from scenes.boss import BossFight
 from scenes.level import Level
@@ -67,6 +67,12 @@ def main() -> None:
     is_fullscreen = False
     display = pygame.display.set_mode(windowed_size, pygame.RESIZABLE)
     pygame.display.set_caption(settings.TITLE)
+    try:
+        icon_path = os.path.join(get_base_dir(), "assets", "app_icon.png")
+        if os.path.isfile(icon_path):
+            pygame.display.set_icon(pygame.image.load(icon_path).convert_alpha())
+    except pygame.error:
+        pass
     logical_surface = pygame.Surface((settings.LOGICAL_W, settings.LOGICAL_H)).convert()
     viewport = compute_viewport(*display.get_size())
 
@@ -75,6 +81,12 @@ def main() -> None:
     # Load ALL sprites, tiles, weapons, VFX, SFX, shadows, and fonts ONCE after set_mode()
     assets = AssetManager()
     progression = ProgressionState()
+
+    # Apply persisted audio & fullscreen settings from save.json
+    assets.set_music_volume(progression.music_volume)
+    assets.set_sfx_volume(progression.sfx_volume)
+    assets.muted = progression.muted
+    assets._apply_music_volume()
 
     # Scene & Overlay instances
     main_menu = MainMenu(assets)
@@ -117,6 +129,22 @@ def main() -> None:
             is_fullscreen = False
             display = pygame.display.set_mode(windowed_size, pygame.RESIZABLE)
         viewport = compute_viewport(*display.get_size())
+
+    def sync_settings_to_save() -> None:
+        if (
+            progression.music_volume != assets.music_volume
+            or progression.sfx_volume != assets.sfx_volume
+            or progression.muted != assets.muted
+            or progression.fullscreen != is_fullscreen
+        ):
+            progression.music_volume = assets.music_volume
+            progression.sfx_volume = assets.sfx_volume
+            progression.muted = assets.muted
+            progression.fullscreen = is_fullscreen
+            progression.save()
+
+    if progression.fullscreen and not is_fullscreen:
+        toggle_fullscreen()
 
     def enter_lobby(keep_possessed: str | None = None) -> None:
         nonlocal state
@@ -165,11 +193,13 @@ def main() -> None:
                     raw_event.key == pygame.K_RETURN and (raw_event.mod & pygame.KMOD_ALT)
                 ):
                     toggle_fullscreen()
+                    sync_settings_to_save()
                     continue
 
                 # Global quick mute toggle (M key)
                 if raw_event.key == pygame.K_m and state != "PAUSED":
                     assets.toggle_mute()
+                    sync_settings_to_save()
                     continue
 
             # Map window-space mouse coordinates cleanly to 960x640 logical space
@@ -210,8 +240,11 @@ def main() -> None:
                 action = settings_screen.handle_event(event)
                 if action == "toggle_fullscreen":
                     toggle_fullscreen()
+                elif action == "reset_progress":
+                    progression.reset_progress()
                 elif action == "back":
                     state = settings_return_state
+                sync_settings_to_save()
 
             elif state == "CREDITS":
                 action = credits_screen.handle_event(event)

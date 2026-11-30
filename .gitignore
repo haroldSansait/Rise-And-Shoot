@@ -3,3 +3,8 @@ __pycache__/
 *.pyc
 .venv/
 *.zip
+build/
+dist/
+*.spec
+*.exe
+.vscode/

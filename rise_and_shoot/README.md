@@ -9,6 +9,10 @@ Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of four uniq
 
 ## How to Run
 
+### Option 1 — Standalone Executable (Windows)
+- Double-click `RiseAndShoot.exe` (no Python installation required; allow ~3 seconds on first launch while audio initializes).
+
+### Option 2 — Run from Python Source
 1. Make sure Python 3 and `pygame` (or `pygame-ce`) are installed:
    ```bash
    pip install pygame
@@ -23,6 +27,15 @@ Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of four uniq
 
 ---
 
+## How to Play
+
+- **Choose Your Vessel:** In the Sanctuary Lobby, walk up to Harold, MJ, Bai, or Dale, press `E` to possess them, and enter the glowing top portal.
+- **Pre-Combat Tutorial (Level 1):** Practice movement, shooting, weapon swapping, abilities, crates, and barrels safely before Wave 1 spawns (press `Tab` anytime to skip).
+- **Combat & Survival:** Your **Silver Shield** absorbs hits first and refills every new level, while **HP** carries over. Break wooden crates for `+2 HP` medkits and shoot red barrels for explosions. Dropping to `<= 40%` HP triggers a low-health pixel vignette, red pulse, and muffled audio.
+- **Unlock & Advance:** Defeat all waves in a sector to open the glowing Exit Portal (follow the cyan-gold edge arrow if off-screen). Levels unlock in order (1 → 5), and the Final Boss unlocks only after clearing Level 5.
+
+---
+
 ## Controls
 
 | Action | Keys / Input |
@@ -32,6 +45,7 @@ Begin as a wandering spirit in the **Sanctuary Lobby**, possess one of four uniq
 | Manual Aim Fire / Melee Swing | Left Mouse Click |
 | Switch Weapon (Slot 1 / Slot 2) | `Q`, Right Mouse Click, or Mouse Wheel |
 | Activate Signature Ability | `E` or `Left Shift` (`Left Shift` also dashes during MJ's Jett) |
+| Skip Level 1 Tutorial | `Tab` |
 | Possess Vessel (in Sanctuary Lobby) | `E`, `Enter`, or Left Click near Vessel |
 | Eject Back to Ghost (in Lobby) | `G` |
 | Return to Lobby (from Level Select) | `L` or click `[L] CHANGE VESSEL` |
@@ -61,7 +75,8 @@ Each defender features unique **HP**, **Silver Shield** (absorbs damage first; d
 - **Settings Screen** (accessible from both **Main Menu** and **Pause**): Live **Music Volume** & **SFX Volume** sliders (keyboard + mouse drag) and **Fullscreen `[ON/OFF]`** toggle synced with `F11`.
 - **In-Game Credits Screen:** Displays the Development Team, Background Music (`CC0` / `CC-BY 3.0`), Sound Effects (`CC-BY 4.0`), and Gemini (Neon) procedural pixel-art credits.
 - **Sanctuary Lobby Ability Cards:** Approaching any dormant vessel displays its HP/SHD/SPD bars, weapon loadout, and wrapped signature ability description (`ability_desc`).
-- **Interactive Level 1 Tutorial & Glowing Portals:** Level 1 features a non-blocking 6-step `TutorialBanner` (`[TAB]` Next/Skip) culminating in a persistent **Exit Portal Guide** once all enemies are cleared. Active portals in both the Sanctuary Lobby and cleared Levels 1–5 emit a 4-frame `portal_glow.png` aura, with a pulsing cyan-gold off-screen `PORTAL` arrow when off-camera.
+- **Pre-Combat Level 1 Tutorial & Soft Portal Lighting:** Level 1 opens with a compact top-center 6-step `TutorialBanner` (enemies hold until the tutorial finishes or `[TAB]` skips), followed by a gold `"Sector Clear! Enter the Glowing Portal"` prompt once waves are cleared. Active portals in both the Sanctuary Lobby and cleared Levels 1–5 emit soft ambient cyan lighting (`portal_glow.png`), with a pulsing cyan-gold off-screen `PORTAL` arrow when off-camera.
+- **Level Intro Badges & Low-Health Feedback:** Each sector and boss phase opens with an animated `LevelIntroBadge`, while dropping to `<= 40%` HP triggers a retro pixel-art vignette, one-time red pulse, and muffled BGM/SFX.
 - **Smooth Looping BGM:** Non-blocking `dt`-driven fade-out/fade-in transitions between Menu/Lobby (`8bit Bossa`), Campaign Levels 1–5 (`Battle in the Winter`), and Final Boss (`Orbital Colossus`).
 - **HUD & Navigation:** Stacked Crimson **HP Bar** + Metallic **Silver Shield Bar**, plus **Off-Screen Enemy, Boss & Portal Directional Arrows** along the playfield perimeter.
 

@@ -14,9 +14,11 @@ Usage:
     python rise_and_shoot/tools/generate_assets.py
 """
 
+import io
 import math
 import os
 import random
+import struct
 import pygame
 
 # ---------------------------------------------------------------------------
@@ -2706,6 +2708,112 @@ def build_portal_glow_sheet() -> pygame.Surface:
     return sheet
 
 
+def build_app_icon() -> pygame.Surface:
+    """Build a crisp 32x32 16-bit pixel-art app emblem (cyan portal + golden mask + crosshair)."""
+    s = 32
+    surf = pygame.Surface((s, s), pygame.SRCALPHA)
+    cx, cy = 15.5, 15.5
+
+    # 1. Beveled dark-slate rounded emblem badge
+    for y in range(2, 30):
+        for x in range(2, 30):
+            # Chamfer 2px corners for a crisp 16-bit badge silhouette
+            if (x in (2, 29) and y in (2, 3, 28, 29)) or (y in (2, 29) and x in (2, 3, 28, 29)):
+                continue
+            is_border = x in (2, 29) or y in (2, 29) or (
+                (x in (3, 28) and y in (3, 28))
+            )
+            if is_border:
+                surf.set_at((x, y), OUTLINE)
+            elif x == 3 or y == 3:
+                surf.set_at((x, y), (88, 102, 138, 255))  # Top-left bevel
+            elif x == 28 or y == 28:
+                surf.set_at((x, y), (14, 18, 28, 255))    # Bottom-right bevel
+            else:
+                surf.set_at((x, y), (26, 33, 52, 255))    # Deep slate interior
+
+    # Corner gold rivets
+    for rx, ry in ((5, 5), (26, 5), (5, 26), (26, 26)):
+        surf.set_at((rx, ry), (255, 202, 56, 255))
+
+    # 2. Glowing cyan portal ring
+    for y in range(4, 28):
+        for x in range(4, 28):
+            d = math.hypot(x - cx, y - cy)
+            if 9.2 <= d <= 11.4:
+                surf.set_at((x, y), (56, 242, 255, 255))
+            elif 8.2 <= d < 9.2 or 11.4 < d <= 12.2:
+                surf.set_at((x, y), (30, 128, 185, 255))
+            elif d < 8.2:
+                surf.set_at((x, y), (18, 26, 46, 255))
+
+    # Cardinal crosshair ticks in bright cyan-white
+    for i in range(4, 8):
+        surf.set_at((15, i), (180, 252, 255, 255))
+        surf.set_at((16, i), (180, 252, 255, 255))
+        surf.set_at((15, 31 - i), (180, 252, 255, 255))
+        surf.set_at((16, 31 - i), (180, 252, 255, 255))
+        surf.set_at((i, 15), (180, 252, 255, 255))
+        surf.set_at((i, 16), (180, 252, 255, 255))
+        surf.set_at((31 - i, 15), (180, 252, 255, 255))
+        surf.set_at((31 - i, 16), (180, 252, 255, 255))
+
+    # 3. Golden Jared's Mask centerpiece
+    mask_rows = [
+        "....OOOOOO....",
+        "...OGGGGGGO...",
+        "..OGHHHHHHGO..",
+        "..OGGGGGGGGO..",
+        "..OGEEGGEEGO..",
+        "..OGGGGGGGGO..",
+        "...OGGDDGGO...",
+        "...OGGGGGGO...",
+        "....OOGGOO....",
+        "......OO......",
+    ]
+    palette = {
+        "O": OUTLINE,
+        "G": (255, 202, 56, 255),
+        "H": (255, 242, 168, 255),
+        "D": (196, 132, 24, 255),
+        "E": (255, 59, 92, 255),
+    }
+    ox, oy = 9, 11
+    for r_idx, row in enumerate(mask_rows):
+        for c_idx, ch in enumerate(row):
+            if ch != ".":
+                surf.set_at((ox + c_idx, oy + r_idx), palette[ch])
+
+    return surf
+
+
+def save_multi_size_ico(base_surf: pygame.Surface, ico_path: str, sizes: list[int]) -> None:
+    """Write a standard multi-size PNG-in-ICO binary using Python stdlib struct + pygame."""
+    entries: list[tuple[int, bytes]] = []
+    for sz in sizes:
+        scaled = pygame.transform.scale(base_surf, (sz, sz))
+        buf = io.BytesIO()
+        pygame.image.save(scaled, buf, "PNG")
+        entries.append((sz, buf.getvalue()))
+
+    header = struct.pack("<HHH", 0, 1, len(entries))
+    offset = 6 + 16 * len(entries)
+    dir_bytes = bytearray()
+    img_blobs = bytearray()
+    for sz, png_data in entries:
+        b_dim = 0 if sz >= 256 else sz
+        dir_bytes.extend(
+            struct.pack("<BBBBHHII", b_dim, b_dim, 0, 0, 1, 32, len(png_data), offset)
+        )
+        offset += len(png_data)
+        img_blobs.extend(png_data)
+
+    with open(ico_path, "wb") as f:
+        f.write(header)
+        f.write(dir_bytes)
+        f.write(img_blobs)
+
+
 def main() -> None:
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
     pygame.init()
@@ -2780,6 +2888,16 @@ def main() -> None:
     for label, path, surf in outputs:
         pygame.image.save(surf, path)
         print(f"Saved {os.path.relpath(path, project_root)} ({surf.get_width()}x{surf.get_height()})")
+
+    icon_base = build_app_icon()
+    icon_png_path = os.path.join(assets_dir, "app_icon.png")
+    icon_256 = pygame.transform.scale(icon_base, (256, 256))
+    pygame.image.save(icon_256, icon_png_path)
+    print(f"Saved {os.path.relpath(icon_png_path, project_root)} (256x256)")
+
+    icon_ico_path = os.path.join(assets_dir, "app_icon.ico")
+    save_multi_size_ico(icon_base, icon_ico_path, [16, 32, 48, 64, 256])
+    print(f"Saved {os.path.relpath(icon_ico_path, project_root)} (multi-size ICO)")
 
     preview_path = os.path.join(tools_dir, "preview_all_assets.png")
     preview = build_preview_contact_sheet([(lbl, s) for lbl, _, s in outputs], scale=3)

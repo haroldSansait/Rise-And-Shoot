@@ -271,36 +271,42 @@ class SettingsScreen:
     ROW_MUSIC = 0
     ROW_SFX = 1
     ROW_FULLSCREEN = 2
-    ROW_BACK = 3
-    TOTAL_ROWS = 4
+    ROW_RESET = 3
+    ROW_BACK = 4
+    TOTAL_ROWS = 5
 
     def __init__(self, assets) -> None:
         self.assets = assets
         self.selected_index = 0
         self.timer = 0.0
         self._dragging_row: int | None = None
+        self._confirm_reset = False
+        self._reset_done_timer = 0.0
 
         self._veil = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), pygame.SRCALPHA)
         self._veil.fill((10, 14, 24, 205))
 
         cx = settings.SCREEN_WIDTH // 2
         cy = settings.SCREEN_HEIGHT // 2
-        self._panel_rect = pygame.Rect(0, 0, 580, 420)
+        self._panel_rect = pygame.Rect(0, 0, 580, 468)
         self._panel_rect.center = (cx, cy)
 
         # Slider & row geometry
         slider_x = self._panel_rect.x + 228
         slider_w = 248
-        self._music_bar = pygame.Rect(slider_x, self._panel_rect.y + 114, slider_w, 22)
-        self._sfx_bar = pygame.Rect(slider_x, self._panel_rect.y + 180, slider_w, 22)
-        self._fs_rect = pygame.Rect(slider_x, self._panel_rect.y + 242, 160, 34)
-        self._back_rect = pygame.Rect(0, 0, 240, 46)
-        self._back_rect.center = (cx, self._panel_rect.bottom - 58)
+        self._music_bar = pygame.Rect(slider_x, self._panel_rect.y + 108, slider_w, 22)
+        self._sfx_bar = pygame.Rect(slider_x, self._panel_rect.y + 168, slider_w, 22)
+        self._fs_rect = pygame.Rect(slider_x, self._panel_rect.y + 226, 160, 34)
+        self._reset_rect = pygame.Rect(0, 0, 340, 38)
+        self._reset_rect.center = (cx, self._panel_rect.y + 306)
+        self._back_rect = pygame.Rect(0, 0, 240, 44)
+        self._back_rect.center = (cx, self._panel_rect.bottom - 56)
 
         self._row_hit_rects = [
-            pygame.Rect(self._panel_rect.x + 24, self._panel_rect.y + 100, self._panel_rect.w - 48, 48),
-            pygame.Rect(self._panel_rect.x + 24, self._panel_rect.y + 166, self._panel_rect.w - 48, 48),
-            pygame.Rect(self._panel_rect.x + 24, self._panel_rect.y + 234, self._panel_rect.w - 48, 48),
+            pygame.Rect(self._panel_rect.x + 24, self._panel_rect.y + 94, self._panel_rect.w - 48, 48),
+            pygame.Rect(self._panel_rect.x + 24, self._panel_rect.y + 154, self._panel_rect.w - 48, 48),
+            pygame.Rect(self._panel_rect.x + 24, self._panel_rect.y + 218, self._panel_rect.w - 48, 48),
+            self._reset_rect,
             self._back_rect,
         ]
 
@@ -308,9 +314,13 @@ class SettingsScreen:
         self.selected_index = 0
         self.timer = 0.0
         self._dragging_row = None
+        self._confirm_reset = False
+        self._reset_done_timer = 0.0
 
     def update(self, dt: float) -> None:
         self.timer += dt
+        if self._reset_done_timer > 0.0:
+            self._reset_done_timer = max(0.0, self._reset_done_timer - dt)
 
     def _apply_slider_x(self, row: int, mouse_x: int, play_preview: bool = False) -> None:
         bar = self._music_bar if row == self.ROW_MUSIC else self._sfx_bar
@@ -324,17 +334,33 @@ class SettingsScreen:
             if play_preview and abs(snapped - prev) > 0.001:
                 self.assets.play_sfx("ui_move")
 
+    def _trigger_reset_click(self) -> str | None:
+        """Two-click confirmation for resetting campaign progress."""
+        if not self._confirm_reset:
+            self._confirm_reset = True
+            self.assets.play_sfx("ui_move")
+            return None
+        self._confirm_reset = False
+        self._reset_done_timer = 2.0
+        self.assets.play_sfx("ui_select")
+        return "reset_progress"
+
     def handle_event(self, event: pygame.event.Event) -> str | None:
-        """Return 'toggle_fullscreen', 'back', or None."""
+        """Return 'toggle_fullscreen', 'reset_progress', 'back', or None."""
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
+                self._confirm_reset = False
                 self.assets.play_sfx("ui_select")
                 return "back"
             if event.key in (pygame.K_UP, pygame.K_w):
                 self.selected_index = (self.selected_index - 1) % self.TOTAL_ROWS
+                if self.selected_index != self.ROW_RESET:
+                    self._confirm_reset = False
                 self.assets.play_sfx("ui_move")
             elif event.key in (pygame.K_DOWN, pygame.K_s):
                 self.selected_index = (self.selected_index + 1) % self.TOTAL_ROWS
+                if self.selected_index != self.ROW_RESET:
+                    self._confirm_reset = False
                 self.assets.play_sfx("ui_move")
             elif event.key in (pygame.K_LEFT, pygame.K_a):
                 if self.selected_index == self.ROW_MUSIC:
@@ -358,24 +384,34 @@ class SettingsScreen:
                 if self.selected_index == self.ROW_FULLSCREEN:
                     self.assets.play_sfx("ui_select")
                     return "toggle_fullscreen"
+                if self.selected_index == self.ROW_RESET:
+                    return self._trigger_reset_click()
                 if self.selected_index == self.ROW_BACK:
+                    self._confirm_reset = False
                     self.assets.play_sfx("ui_select")
                     return "back"
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             if self._music_bar.inflate(14, 14).collidepoint(event.pos):
+                self._confirm_reset = False
                 self.selected_index = self.ROW_MUSIC
                 self._dragging_row = self.ROW_MUSIC
                 self._apply_slider_x(self.ROW_MUSIC, event.pos[0])
             elif self._sfx_bar.inflate(14, 14).collidepoint(event.pos):
+                self._confirm_reset = False
                 self.selected_index = self.ROW_SFX
                 self._dragging_row = self.ROW_SFX
                 self._apply_slider_x(self.ROW_SFX, event.pos[0], play_preview=True)
             elif self._fs_rect.inflate(10, 6).collidepoint(event.pos):
+                self._confirm_reset = False
                 self.selected_index = self.ROW_FULLSCREEN
                 self.assets.play_sfx("ui_select")
                 return "toggle_fullscreen"
+            elif self._reset_rect.inflate(12, 4).collidepoint(event.pos):
+                self.selected_index = self.ROW_RESET
+                return self._trigger_reset_click()
             elif self._back_rect.inflate(16, 4).collidepoint(event.pos):
+                self._confirm_reset = False
                 self.selected_index = self.ROW_BACK
                 self.assets.play_sfx("ui_select")
                 return "back"
@@ -391,6 +427,8 @@ class SettingsScreen:
                     if rect.collidepoint(event.pos):
                         if self.selected_index != idx:
                             self.selected_index = idx
+                            if idx != self.ROW_RESET:
+                                self._confirm_reset = False
                             self.assets.play_sfx("ui_move")
                         break
         return None
@@ -477,7 +515,36 @@ class SettingsScreen:
         fs_txt = self.assets.fonts["hud"].render("ON  [F11]" if is_fullscreen else "OFF  [F11]", True, fs_col)
         surface.blit(fs_txt, fs_txt.get_rect(center=self._fs_rect.center))
 
-        # Row 3: Back Button
+        # Row 3: Reset Progress (2-click confirmation)
+        rst_focus = (self.selected_index == self.ROW_RESET)
+        if self._confirm_reset:
+            rst_label = "CLICK AGAIN TO CONFIRM RESET"
+            rst_border = settings.COLOR_AMBER
+            rst_fill = (66, 28, 32)
+            rst_txt_col = settings.COLOR_AMBER
+        elif self._reset_done_timer > 0.0:
+            rst_label = "PROGRESS RESET!"
+            rst_border = settings.COLOR_LIME
+            rst_fill = (24, 46, 34)
+            rst_txt_col = settings.COLOR_LIME
+        else:
+            rst_label = "RESET PROGRESS"
+            rst_border = settings.COLOR_CRIMSON if rst_focus else (160, 56, 72)
+            rst_fill = (46, 22, 30) if rst_focus else (32, 20, 28)
+            rst_txt_col = settings.COLOR_WHITE if rst_focus else (255, 130, 148)
+
+        draw_beveled_panel(
+            surface,
+            self._reset_rect,
+            fill_color=rst_fill,
+            border_color=rst_border,
+            highlight_color=settings.COLOR_BEVEL_LIGHT,
+            shadow_color=(12, 10, 16),
+        )
+        rst_surf = self.assets.fonts["small"].render(rst_label, True, rst_txt_col)
+        surface.blit(rst_surf, rst_surf.get_rect(center=self._reset_rect.center))
+
+        # Row 4: Back Button
         draw_arcade_button(
             surface,
             self._back_rect,
