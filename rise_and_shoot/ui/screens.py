@@ -518,8 +518,8 @@ class CreditsScreen:
             "RPG Pixel SFX Pack (35 cues)  —  Helton Yan  (CC-BY 4.0)",
         ]),
         ("SPRITES, TILES & VFX", settings.COLOR_VIOLET, [
-            "Original 16-bit pixel art created by the team",
-            "Baked offline via tools/generate_assets.py  (CC0)",
+            "16-bit pixel art generated with Gemini (Neon)",
+            "Baked offline via tools/generate_assets.py   (CC0)",
         ]),
     ]
 

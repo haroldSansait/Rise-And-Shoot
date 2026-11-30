@@ -87,6 +87,11 @@ Append a short entry after every authorized coding or asset session (Mandatory R
 - **Summary:** Final micro-balance pass: Dale's Sniper Rifle (`8.5 -> 8.0` dmg, `0.75s` CD) and Glock 17 (`1.8 -> 1.62` dmg, `0.18s` CD = `9.0` DPS); MJ's Jett Daggers (`0.28s -> 0.25s` CD, `3.0` dmg = `12.0` DPS).
 - **Verified By:** `python -m py_compile` across all `.py` files, AST one-way import check, and headless Pygame config check.
 
+## 2026-11-30 — Lobby HUD Fix, Ability Descriptions, Level 1 Tutorial, Portal Glow VFX & Gemini Credits
+- **Files Changed:** `tools/generate_assets.py`, `core/assets.py`, `core/settings.py`, `ui/widgets.py`, `ui/screens.py`, `scenes/lobby.py`, `scenes/level.py`, `assets/CREDITS.txt`, `rise_and_shoot/README.md`, `RNS_Knowledge_Base/`.
+- **Summary:** Fixed Sanctuary Lobby top HUD center box overflow (`Approach a Vessel -> [E] Possess -> Enter Top Portal`, `>= 18px` padding); added `ability_desc` to `CHARACTER_CONFIGS` with dynamically sized wrapped Lobby character cards; baked 4-frame `assets/portal_glow.png` (`384x96`) via `tools/generate_assets.py`, loaded once in `AssetManager`, and rendered additively on active Lobby & Level Exit portals plus pulsing cyan-gold off-screen `PORTAL` chevron; added 6-step pre-rendered `TutorialBanner` for Level 1 (including persistent Step 6 Exit Portal Guide on clear); updated `CREDITS.txt`, `CreditsScreen`, and `README.md` to credit Gemini (Neon) for `tools/generate_assets.py` pixel art.
+- **Verified By:** `python tools/generate_assets.py`, `python -m py_compile`, AST one-way import check, and headless Pygame smoke test.
+
 ---
 
 ### Entry Template

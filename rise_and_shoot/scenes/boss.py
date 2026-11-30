@@ -30,6 +30,7 @@ from entities.world_objects import (
 )
 from ui.widgets import (
     LevelIntroBadge,
+    LowHealthOverlay,
     draw_beveled_panel,
     draw_hp_shield_bars,
     draw_hud_plate,
@@ -132,6 +133,8 @@ class BossFight:
         self.intro_badge: LevelIntroBadge | None = None
         self.mouse_aim_active = False
         self.mouse_pos = (settings.SCREEN_WIDTH // 2, settings.SCREEN_HEIGHT // 2)
+        self.low_hp_overlay = LowHealthOverlay(self.player.hp, self.player.max_hp)
+        assets.set_low_hp_muffle(False, immediate=True)
 
         self._hud_left_plate = pygame.Rect(10, 8, 224, 46)
         self._hud_center_plate = pygame.Rect(246, 6, 534, 50)
@@ -289,6 +292,7 @@ class BossFight:
 
         # 1. Cinematic Boss Intro Cutscene
         if self.sub_state == "CUTSCENE":
+            self.assets.set_low_hp_muffle(False)
             self.camera.update(dt, self.boss.x, self.boss.y, smoothness=6.0)
             self.boss.animator.update(dt)
             self.cutscene_anim.update(dt)
@@ -307,6 +311,7 @@ class BossFight:
 
         # 2. Post-Claim Celebration Banner -> Victory
         if self.sub_state == "LOOT_CLAIMED":
+            self.assets.set_low_hp_muffle(False, immediate=True)
             self.claim_banner_timer -= dt
             for fx in self.vfx:
                 fx.update(dt)
@@ -344,6 +349,8 @@ class BossFight:
 
         # 3. Loot Drop Sub-State: Player walks over Jared's Mask to claim!
         if self.sub_state == "LOOT_DROP":
+            self.low_hp_overlay.update(dt, self.player.max_hp, self.player.max_hp)
+            self.assets.set_low_hp_muffle(False)
             self.player.update(
                 dt, keys, self.solid_rects, self.playfield,
                 [], self.bullets, self.vfx,
@@ -530,7 +537,11 @@ class BossFight:
         self.vfx = [fx for fx in self.vfx if fx.alive]
 
         if self.player.lives <= 0:
+            self.assets.set_low_hp_muffle(False, immediate=True)
             return "game_over"
+
+        is_low = self.low_hp_overlay.update(dt, self.player.hp, self.player.max_hp)
+        self.assets.set_low_hp_muffle(is_low)
 
         # Boss Defeated -> Drop Jared's Mask on the arena floor!
         if not self.boss.alive and self.sub_state == "COMBAT":
@@ -648,7 +659,8 @@ class BossFight:
             self._draw_cutscene_overlay(surface)
             return
 
-        # 9. Beveled Top Boss HUD & Bottom-Left Loadout Plate
+        # 9. Low-HP Pixel Vignette (under HUD), Beveled Top Boss HUD & Loadout Plate
+        self.low_hp_overlay.draw(surface)
         self._draw_boss_hud(surface)
         self.player.draw_loadout_hud(surface)
         if self.intro_badge is not None:

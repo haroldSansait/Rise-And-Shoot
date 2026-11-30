@@ -237,10 +237,13 @@ def draw_offscreen_indicators(
     camera,
     targets: list[tuple[float, float, bool]],
     hud_height: int = settings.HUD_HEIGHT,
+    portal_target: tuple[float, float] | None = None,
+    font_small: pygame.font.Font | None = None,
+    pulse: float = 0.0,
 ) -> None:
     """
     Draw crisp beveled directional chevrons at the playfield edges pointing to
-    off-screen enemies or Boss. `targets` is a list of (world_x, world_y, is_boss).
+    off-screen enemies, Boss, or unlocked Exit Portal.
     """
     ox, oy = camera.get_offset()
     left = 0
@@ -254,44 +257,69 @@ def draw_offscreen_indicators(
     half_w = (right - left) * 0.5 - margin
     half_h = (bottom - top) * 0.5 - margin
 
-    for wx, wy, is_boss in targets:
+    def _project_edge(wx: float, wy: float) -> tuple[float, float, float] | None:
         sx = wx + ox
         sy = wy + oy
         if (left + 8 <= sx <= right - 8) and (top + 8 <= sy <= bottom - 8):
-            continue
-
+            return None
         dx = sx - cx
         dy = sy - cy
         if abs(dx) < 0.001 and abs(dy) < 0.001:
-            continue
-
-        # Project ray from playfield center onto clamped inner margin box
+            return None
         scale_x = half_w / abs(dx) if abs(dx) > 0.001 else 9999.0
         scale_y = half_h / abs(dy) if abs(dy) > 0.001 else 9999.0
         t = min(scale_x, scale_y)
-        ix = cx + dx * t
-        iy = cy + dy * t
+        return cx + dx * t, cy + dy * t, math.atan2(dy, dx)
 
-        ang = math.atan2(dy, dx)
-        tip_len = 13.0 if is_boss else 10.0
-        wing_back = 9.0 if is_boss else 7.0
-        wing_half = 8.0 if is_boss else 6.0
-
+    def _draw_chevron(ix: float, iy: float, ang: float, tip_len: float, wing_back: float, wing_half: float,
+                      fill_col: tuple[int, int, int], rim_col: tuple[int, int, int]) -> None:
         cos_a, sin_a = math.cos(ang), math.sin(ang)
         px_a, py_a = -sin_a, cos_a
-
-        p_tip = (ix + cos_a * tip_len, iy + sin_a * tip_len)
-        p_left = (ix - cos_a * wing_back + px_a * wing_half, iy - sin_a * wing_back + py_a * wing_half)
-        p_right = (ix - cos_a * wing_back - px_a * wing_half, iy - sin_a * wing_back - py_a * wing_half)
-        p_notch = (ix - cos_a * (wing_back * 0.4), iy - sin_a * (wing_back * 0.4))
-
-        poly = [p_tip, p_left, p_notch, p_right]
-        fill_col = settings.COLOR_AMBER if is_boss else (255, 68, 102)
-        rim_col = (255, 51, 85) if is_boss else settings.COLOR_WHITE
-
+        poly = [
+            (ix + cos_a * tip_len, iy + sin_a * tip_len),
+            (ix - cos_a * wing_back + px_a * wing_half, iy - sin_a * wing_back + py_a * wing_half),
+            (ix - cos_a * (wing_back * 0.4), iy - sin_a * (wing_back * 0.4)),
+            (ix - cos_a * wing_back - px_a * wing_half, iy - sin_a * wing_back - py_a * wing_half),
+        ]
         pygame.draw.polygon(surface, settings.COLOR_OUTLINE, poly, 4)
         pygame.draw.polygon(surface, fill_col, poly)
         pygame.draw.polygon(surface, rim_col, poly, 1)
+
+    for wx, wy, is_boss in targets:
+        proj = _project_edge(wx, wy)
+        if proj is None:
+            continue
+        ix, iy, ang = proj
+        _draw_chevron(
+            ix, iy, ang,
+            tip_len=13.0 if is_boss else 10.0,
+            wing_back=9.0 if is_boss else 7.0,
+            wing_half=8.0 if is_boss else 6.0,
+            fill_col=settings.COLOR_AMBER if is_boss else (255, 68, 102),
+            rim_col=(255, 51, 85) if is_boss else settings.COLOR_WHITE,
+        )
+
+    if portal_target is not None:
+        proj = _project_edge(portal_target[0], portal_target[1])
+        if proj is not None:
+            ix, iy, ang = proj
+            p_boost = (math.sin(pulse * 7.0) + 1.0) * 1.5
+            _draw_chevron(
+                ix, iy, ang,
+                tip_len=14.0 + p_boost,
+                wing_back=10.0 + p_boost * 0.5,
+                wing_half=9.0 + p_boost * 0.5,
+                fill_col=settings.COLOR_CYAN,
+                rim_col=settings.COLOR_AMBER,
+            )
+            if font_small is not None:
+                lbl = font_small.render("PORTAL", True, settings.COLOR_AMBER)
+                lx = max(36.0, min(settings.LOGICAL_W - 36.0, ix - math.cos(ang) * 26.0))
+                ly = max(top + 18.0, min(settings.LOGICAL_H - 16.0, iy - math.sin(ang) * 24.0))
+                lbl_rect = lbl.get_rect(center=(int(round(lx)), int(round(ly))))
+                pygame.draw.rect(surface, (14, 18, 30), lbl_rect.inflate(8, 4))
+                pygame.draw.rect(surface, settings.COLOR_CYAN, lbl_rect.inflate(8, 4), 1)
+                surface.blit(lbl, lbl_rect)
 
 
 # ---------------------------------------------------------------------------
@@ -380,4 +408,220 @@ class LevelIntroBadge:
         self._surface.set_alpha(self._alpha)
         rect = self._surface.get_rect(center=(settings.SCREEN_WIDTH // 2, int(round(self.center_y + self._y_offset))))
         surface.blit(self._surface, rect)
+
+
+# ---------------------------------------------------------------------------
+# Compact Top-Center Level 1 Tutorial Banner (Zero Per-Frame Allocations)
+# ---------------------------------------------------------------------------
+class TutorialBanner:
+    """Slim single-line top-center Level 1 tutorial strip with pre-rendered surfaces."""
+
+    BAR_HEIGHT = 38
+    TOP_OFFSET = settings.HUD_HEIGHT + 10
+
+    def __init__(
+        self,
+        steps: list[tuple[str, float]],
+        clear_text: str,
+        fonts: dict[str, pygame.font.Font],
+    ) -> None:
+        self.steps = steps
+        self.step_idx = 0
+        self.step_timer = 0.0
+        self.active = bool(steps)
+        self.precombat_done = not bool(steps)
+        self.showing_clear = False
+        self._surfaces: list[pygame.Surface] = []
+        self._rects: list[pygame.Rect] = []
+
+        total = len(steps)
+        small_f = fonts["small"]
+        body_f = fonts["body"]
+        hud_f = fonts["hud"]
+        skip_surf = small_f.render("[TAB] Skip", True, settings.COLOR_TEXT_DIM)
+
+        for idx, (text, _dur) in enumerate(steps):
+            num_surf = small_f.render(f"{idx + 1}/{total}", True, settings.COLOR_CYAN)
+            msg_surf = body_f.render(text, True, settings.COLOR_WHITE)
+            w = min(
+                settings.SCREEN_WIDTH - 40,
+                16 + num_surf.get_width() + 12 + msg_surf.get_width() + 20 + skip_surf.get_width() + 16,
+            )
+            h = self.BAR_HEIGHT
+            surf = pygame.Surface((w, h), pygame.SRCALPHA)
+            surf.fill((16, 21, 34, 215))
+            pygame.draw.rect(surf, settings.COLOR_CYAN, (0, 0, w, h), 2)
+            pygame.draw.line(surf, (120, 236, 255, 160), (2, 2), (w - 3, 2), 1)
+
+            cy = h // 2
+            surf.blit(num_surf, num_surf.get_rect(midleft=(16, cy)))
+            surf.blit(msg_surf, msg_surf.get_rect(midleft=(16 + num_surf.get_width() + 12, cy)))
+            surf.blit(skip_surf, skip_surf.get_rect(midright=(w - 16, cy)))
+
+            self._surfaces.append(surf)
+            self._rects.append(surf.get_rect(midtop=(settings.SCREEN_WIDTH // 2, self.TOP_OFFSET)))
+
+        # Pre-rendered gold-bordered post-combat clear prompt
+        c_surf = hud_f.render(clear_text, True, settings.COLOR_AMBER)
+        cw = min(settings.SCREEN_WIDTH - 40, c_surf.get_width() + 40)
+        ch = self.BAR_HEIGHT
+        self._clear_surf = pygame.Surface((cw, ch), pygame.SRCALPHA)
+        self._clear_surf.fill((22, 20, 18, 220))
+        pygame.draw.rect(self._clear_surf, settings.COLOR_AMBER, (0, 0, cw, ch), 2)
+        pygame.draw.line(self._clear_surf, (255, 226, 130, 180), (2, 2), (cw - 3, 2), 1)
+        self._clear_surf.blit(c_surf, c_surf.get_rect(center=(cw // 2, ch // 2)))
+        self._clear_rect = self._clear_surf.get_rect(midtop=(settings.SCREEN_WIDTH // 2, self.TOP_OFFSET))
+
+    @property
+    def current_rect(self) -> pygame.Rect | None:
+        if not self.active:
+            return None
+        if self.showing_clear:
+            return self._clear_rect
+        if 0 <= self.step_idx < len(self._rects):
+            return self._rects[self.step_idx]
+        return None
+
+    def advance(self) -> bool:
+        """Advance to next step. Returns True when the pre-combat tutorial finishes."""
+        if not self.active or self.showing_clear or self.precombat_done:
+            return False
+        if self.step_idx + 1 < len(self.steps):
+            self.step_idx += 1
+            self.step_timer = 0.0
+            return False
+        self.finish_precombat()
+        return True
+
+    def finish_precombat(self) -> None:
+        """End pre-combat tutorial (completed or skipped via TAB)."""
+        self.precombat_done = True
+        if not self.showing_clear:
+            self.active = False
+
+    def show_clear_prompt(self) -> None:
+        """Show the gold Sector Clear prompt until player enters the glowing portal."""
+        self.precombat_done = True
+        self.showing_clear = True
+        self.active = True
+
+    def update(self, dt: float) -> bool:
+        """Advance timed steps; returns True if the final pre-combat step just completed."""
+        if not self.active or self.showing_clear or self.precombat_done:
+            return False
+        duration = self.steps[self.step_idx][1]
+        if duration <= 0.0:
+            return False
+        self.step_timer += dt
+        if self.step_timer >= duration:
+            return self.advance()
+        return False
+
+    def draw(self, surface: pygame.Surface) -> None:
+        """Blit the pre-rendered surface for the active tutorial step or clear prompt."""
+        if not self.active:
+            return
+        if self.showing_clear:
+            surface.blit(self._clear_surf, self._clear_rect)
+        elif 0 <= self.step_idx < len(self._surfaces):
+            surface.blit(self._surfaces[self.step_idx], self._rects[self.step_idx])
+
+
+# ---------------------------------------------------------------------------
+# Low-Health Pixel Vignette & One-Time Red Pulse (Zero Per-Frame Allocations)
+# ---------------------------------------------------------------------------
+class LowHealthOverlay:
+    """Retro stepped pixel-art crimson-black vignette + one-time red surge pulse."""
+
+    PULSE_DURATION = 0.55
+    PULSE_SURGE_TIME = 0.08
+    VIGNETTE_MAX_ALPHA = 185.0
+
+    def __init__(self, initial_hp: float = 10.0, initial_max_hp: float = 10.0) -> None:
+        grid_w, grid_h = 160, 90
+        vig_low = pygame.Surface((grid_w, grid_h), pygame.SRCALPHA)
+        pulse_low = pygame.Surface((grid_w, grid_h), pygame.SRCALPHA)
+
+        cx = (grid_w - 1) * 0.5
+        cy = (grid_h - 1) * 0.5
+        for y in range(grid_h):
+            ny = (y - cy) / cy
+            for x in range(grid_w):
+                nx = (x - cx) / cx
+                dist = math.hypot(nx, ny)  # 0.0 center, ~1.0 edge, ~1.414 corner
+                # Stepped pixel-art vignette rings + subtle overall dimming
+                if dist < 0.38:
+                    vig_a = 18
+                elif dist < 0.58:
+                    vig_a = 52
+                elif dist < 0.78:
+                    vig_a = 105
+                elif dist < 0.98:
+                    vig_a = 168
+                elif dist < 1.18:
+                    vig_a = 215
+                else:
+                    vig_a = 248
+                # Blend from deep dark crimson-black at edges toward dark shadow
+                red = 26 if dist >= 0.78 else 14
+                vig_low.set_at((x, y), (red, 4, 10, vig_a))
+
+                # Crisp stepped crimson pulse concentrated at screen perimeter
+                if dist >= 0.55:
+                    p_step = 95 if dist < 0.80 else (165 if dist < 1.05 else 225)
+                    pulse_low.set_at((x, y), (210, 22, 42, p_step))
+                else:
+                    pulse_low.set_at((x, y), (180, 16, 32, 30))
+
+        self._vignette_surf = pygame.transform.scale(
+            vig_low, (settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT)
+        ).convert_alpha()
+        self._pulse_surf = pygame.transform.scale(
+            pulse_low, (settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT)
+        ).convert_alpha()
+
+        initially_low = 0.0 < initial_hp <= (initial_max_hp * settings.LOW_HP_THRESHOLD)
+        self._was_low = initially_low
+        self._pulse_armed = not initially_low
+        self._vignette_alpha = self.VIGNETTE_MAX_ALPHA if initially_low else 0.0
+        self._pulse_timer = 0.0
+
+    def update(self, dt: float, hp: float, max_hp: float) -> bool:
+        """Update vignette fade and one-time pulse; returns True while low-HP active."""
+        threshold = max_hp * settings.LOW_HP_THRESHOLD
+        is_low = 0.0 < hp <= threshold
+
+        if is_low:
+            self._vignette_alpha = min(self.VIGNETTE_MAX_ALPHA, self._vignette_alpha + dt * 420.0)
+            if not self._was_low and self._pulse_armed:
+                self._pulse_timer = self.PULSE_DURATION
+                self._pulse_armed = False
+            self._was_low = True
+        else:
+            self._vignette_alpha = max(0.0, self._vignette_alpha - dt * 380.0)
+            if hp > threshold:
+                self._was_low = False
+                self._pulse_armed = True
+
+        if self._pulse_timer > 0.0:
+            self._pulse_timer = max(0.0, self._pulse_timer - dt)
+
+        return is_low
+
+    def draw(self, surface: pygame.Surface) -> None:
+        """Draw pre-rendered pixel vignette and optional one-time red pulse."""
+        if self._vignette_alpha > 1.0:
+            self._vignette_surf.set_alpha(int(round(self._vignette_alpha)))
+            surface.blit(self._vignette_surf, (0, 0))
+
+        if self._pulse_timer > 0.0:
+            elapsed = self.PULSE_DURATION - self._pulse_timer
+            if elapsed < self.PULSE_SURGE_TIME:
+                ratio = elapsed / self.PULSE_SURGE_TIME
+            else:
+                ratio = max(0.0, self._pulse_timer / (self.PULSE_DURATION - self.PULSE_SURGE_TIME))
+            pulse_alpha = int(round(170.0 * ratio))
+            if pulse_alpha > 0:
+                self._pulse_surf.set_alpha(pulse_alpha)
+                surface.blit(self._pulse_surf, (0, 0))
 

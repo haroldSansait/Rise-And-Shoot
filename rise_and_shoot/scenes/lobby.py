@@ -142,10 +142,10 @@ class Lobby:
         self.toast_timer = 0.0
         self.portal_warn_cd = 0.0
 
-        # Pre-computed HUD plates
-        self._hud_left_plate = pygame.Rect(10, 8, 224, 46)
-        self._hud_center_plate = pygame.Rect(246, 8, 452, 46)
-        self._hud_right_plate = pygame.Rect(710, 8, 240, 46)
+        # Pre-computed HUD plates (center panel sized for >= 18px horizontal padding)
+        self._hud_left_plate = pygame.Rect(10, 8, 220, 46)
+        self._hud_center_plate = pygame.Rect(240, 8, 468, 46)
+        self._hud_right_plate = pygame.Rect(718, 8, 232, 46)
 
         # Pre-allocated pulse veil
         self._pulse_veil = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), pygame.SRCALPHA)
@@ -532,6 +532,11 @@ class Lobby:
                     t_lbl = self.assets.fonts["small"].render("EMPTY TROPHY STAND", True, settings.COLOR_TEXT_DIM)
                     surface.blit(t_lbl, t_lbl.get_rect(center=(self.trophy_rect.centerx, self.trophy_rect.bottom + 10)))
 
+        if self.possessed_char is not None:
+            glow_idx = int(self.timer * 5.0) % len(self.assets.portal_glow_lobby_frames)
+            glow_img = self.assets.portal_glow_lobby_frames[glow_idx]
+            surface.blit(glow_img, glow_img.get_rect(center=self.portal_center))
+
         port_idx = int(self.timer * 7.0) % len(lt["portal"])
         surface.blit(lt["portal"][port_idx], self.portal_rect.topleft)
 
@@ -612,12 +617,35 @@ class Lobby:
             wy = self.rect.centery + math.sin(self.aim_angle) * 10.0 + 3.0
             surface.blit(rot, rot.get_rect(center=(int(wx), int(wy))))
 
+    @staticmethod
+    def _wrap_text(font: pygame.font.Font, text: str, max_width: int) -> list[str]:
+        """Word-wrap text into lines that fit within max_width pixels."""
+        words = text.split()
+        lines: list[str] = []
+        current = ""
+        for word in words:
+            candidate = f"{current} {word}".strip()
+            if font.size(candidate)[0] <= max_width:
+                current = candidate
+            else:
+                if current:
+                    lines.append(current)
+                current = word
+        if current:
+            lines.append(current)
+        return lines or [""]
+
     def _draw_vessel_card(self, surface: pygame.Surface, vessel: LobbyVessel) -> None:
         cfg = vessel.cfg
         accent = cfg["accent"]
-        card_w, card_h = 304, 152
+        small_font = self.assets.fonts["small"]
+        card_w = 324
+        desc_lines = self._wrap_text(small_font, cfg.get("ability_desc", ""), card_w - 28)
+        card_h = 114 + len(desc_lines) * 16 + 40
+
         cx = max(card_w // 2 + 16, min(settings.SCREEN_WIDTH - card_w // 2 - 16, vessel.rect.centerx))
         cy = max(settings.HUD_HEIGHT + card_h // 2 + 10, vessel.rect.top - card_h // 2 - 18)
+        cy = min(settings.SCREEN_HEIGHT - card_h // 2 - 8, cy)
         self.card_rect = pygame.Rect(0, 0, card_w, card_h)
         self.card_rect.center = (cx, cy)
 
@@ -643,10 +671,10 @@ class Lobby:
             ("SPD", int(cfg["speed"]), 280, settings.COLOR_CYAN),
         ]
         sy = self.card_rect.y + 32
-        bar_w = 52
+        bar_w = 56
         for idx, (s_lbl, val, cap, col) in enumerate(stat_rows):
-            sx = self.card_rect.x + 14 + idx * 94
-            t = self.assets.fonts["small"].render(f"{s_lbl} {val}", True, settings.COLOR_WHITE)
+            sx = self.card_rect.x + 14 + idx * 100
+            t = small_font.render(f"{s_lbl} {val}", True, settings.COLOR_WHITE)
             surface.blit(t, (sx, sy))
             br = pygame.Rect(sx, sy + 16, bar_w, 6)
             pygame.draw.rect(surface, (12, 16, 26), br.inflate(2, 2))
@@ -654,17 +682,20 @@ class Lobby:
             if fw > 0:
                 pygame.draw.rect(surface, col, (br.x, br.y, fw, br.h))
 
-        # Weapons & Signature Ability
-        w_surf = self.assets.fonts["small"].render(f"Weapons: {cfg['weapons_label']}", True, settings.COLOR_WHITE)
-        a_surf = self.assets.fonts["small"].render(f"Ability: {cfg['ability_label']}", True, settings.COLOR_TEXT_DIM)
+        # Weapons, Signature Ability & Wrapped Description
+        w_surf = small_font.render(f"Weapons: {cfg['weapons_label']}", True, settings.COLOR_WHITE)
+        a_surf = small_font.render(f"Ability: {cfg['ability_label']}", True, accent)
         surface.blit(w_surf, (self.card_rect.x + 14, self.card_rect.y + 74))
         surface.blit(a_surf, (self.card_rect.x + 14, self.card_rect.y + 94))
+        for line_idx, line in enumerate(desc_lines):
+            d_surf = small_font.render(line, True, settings.COLOR_TEXT_DIM)
+            surface.blit(d_surf, (self.card_rect.x + 14, self.card_rect.y + 114 + line_idx * 16))
 
         # Action prompt pill
         prompt_rect = pygame.Rect(self.card_rect.x + 12, self.card_rect.bottom - 30, card_w - 24, 22)
         pygame.draw.rect(surface, (28, 36, 56), prompt_rect)
         pygame.draw.rect(surface, accent, prompt_rect, 1)
-        p_txt = self.assets.fonts["small"].render("[E] / [ENTER] / [CLICK] POSSESS BODY", True, settings.COLOR_WHITE)
+        p_txt = small_font.render("[E] / [ENTER] / [CLICK] POSSESS BODY", True, settings.COLOR_WHITE)
         surface.blit(p_txt, p_txt.get_rect(center=prompt_rect.center))
         draw_corner_brackets(surface, self.card_rect, accent, length=8, thickness=2, pad=3)
 
@@ -690,7 +721,7 @@ class Lobby:
         draw_hud_plate(surface, self._hud_center_plate, settings.COLOR_WALL_TOP)
         c_title = self.assets.fonts["hud"].render("SANCTUARY LOBBY", True, settings.COLOR_WHITE)
         c_sub = self.assets.fonts["small"].render(
-            "Walk up to Harold, MJ, Bai, or Dale -> Possess -> Enter Top Portal",
+            "Approach a Vessel -> [E] Possess -> Enter Top Portal",
             True,
             settings.COLOR_TEXT_DIM,
         )

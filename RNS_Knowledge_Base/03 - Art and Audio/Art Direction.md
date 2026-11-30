@@ -50,6 +50,7 @@ updated: 2026-11-30
 | **`dungeon_props.png`** | Animated machinery (generator / server / turbine, 4 frames each), crate intact / cracked, explosive barrel idle / flash, medkit pickup (`4x5`) | Interactive props for scrolling maps |
 | **`lobby_tileset.png`** (upgraded, `240x144`) | Auto-tiled royal red carpet (center, edges, corners, inner corners), Trophy Pedestal, 4 vessel pedestals, torches, consoles, weapon rack, locker, bookshelf, plant, banners, `48x48` portal | Drives the Sanctuary Lobby |
 | `projectiles.png` · `effects.png` · `ability_vfx.png` | Bullets / orbs / missiles, one-shot VFX, ability VFX | See [[2D VFX and Feedback Workflow]] |
+| **`portal_glow.png`** (`384x96`, `4x1`) | 4-frame `96x96` RGBA radial cyan/violet/gold aura + rune ring & sparkles | Rendered additively behind active Lobby & Level Exit portals |
 
 *(`assets/sprites/jaredian_general_p1.png` still exists on disk but is not loaded; Phase 1 uses `jared_human_sheet.png`.)*
 

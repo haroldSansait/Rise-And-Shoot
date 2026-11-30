@@ -129,6 +129,18 @@ MIN_SPAWN_CLEARANCE = 200.0          # Minimum px from player spawn for enemies
 HIT_FLASH_DURATION = 0.08            # Pure white hit-flash duration (seconds)
 MAX_ACTIVE_VFX = 90                  # Performance budget cap for transient VFX
 HINT_BANNER_DURATION = 3.5           # Seconds to display 1-line mechanic callout
+LOW_HP_THRESHOLD = 0.40              # <= 40% HP triggers vignette, pulse & muffled audio
+
+# Interactive Level 1 Pre-Combat Tutorial Steps: (prompt_text, auto_advance_seconds; 0.0 = action-gated)
+LEVEL1_TUTORIAL_STEPS = [
+    ("Move with WASD / Arrow Keys", 0.0),
+    ("Press Space or Left Click to Shoot", 0.0),
+    ("Press Q, Right Click, or Scroll to Switch Weapon", 0.0),
+    ("Press E or Shift to Activate Ability", 0.0),
+    ("Shoot Crates (+2 HP) & Red Barrels (Explode)", 5.0),
+    ("Shield Refills Next Level  •  HP Carries Over", 3.0),
+]
+LEVEL1_TUTORIAL_CLEAR_TEXT = "Sector Clear! Enter the Glowing Portal"
 
 # Environmental Props Tuning
 CRATE_MAX_HP = 4
@@ -155,6 +167,7 @@ CHARACTER_CONFIGS = {
         "weapons_label": "Pistol + AK-47",
         "ability": "npa_call",
         "ability_label": "Reinforcements (3 Squad Allies)",
+        "ability_desc": "Summons 3 armed soldiers to fight with you (6.5s / 15s CD)",
         "sprite_key": "harold",
         "lobby_tile": (5, 5),
     },
@@ -169,6 +182,7 @@ CHARACTER_CONFIGS = {
         "weapons_label": "Vandal + Karambit",
         "ability": "jett",
         "ability_label": "Jett (3x Dash + Kunai)",
+        "ability_desc": "3x [SHIFT] i-frame wind dashes + piercing kunai (6.5s / 14s CD)",
         "sprite_key": "mj",
         "lobby_tile": (5, 8),
     },
@@ -183,6 +197,7 @@ CHARACTER_CONFIGS = {
         "weapons_label": "Bisaya Gun (M16) + Hands",
         "ability": "kanlaon",
         "ability_label": "Kanlaon (Meteor Volcano)",
+        "ability_desc": "Rains explosive volcanic meteors on enemies (6.0s / 15s CD)",
         "sprite_key": "bai",
         "lobby_tile": (14, 5),
     },
@@ -197,6 +212,7 @@ CHARACTER_CONFIGS = {
         "weapons_label": "Glock 17 + Sniper Rifle",
         "ability": "dark_mode",
         "ability_label": "Dark Mode (Stealth +10% DMG)",
+        "ability_desc": "True stealth invisibility + 10% damage boost (3.0s / 14s CD)",
         "sprite_key": "dale",
         "lobby_tile": (14, 8),
     },

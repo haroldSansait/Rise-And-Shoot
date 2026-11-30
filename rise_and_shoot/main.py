@@ -120,12 +120,14 @@ def main() -> None:
 
     def enter_lobby(keep_possessed: str | None = None) -> None:
         nonlocal state
+        assets.set_low_hp_muffle(False, immediate=True)
         lobby.on_enter(keep_possessed=keep_possessed)
         assets.play_bgm("menu")
         state = "LOBBY"
 
     def start_level(level_num: int, carry_hp: float | None = None) -> None:
         nonlocal state, current_level_num, active_level, active_boss
+        assets.set_low_hp_muffle(False, immediate=True)
         current_level_num = level_num
         active_level = Level(level_num, assets, char_id=get_active_character(), starting_hp=carry_hp)
         active_boss = None
@@ -134,6 +136,7 @@ def main() -> None:
 
     def start_boss(carry_hp: float | None = None) -> None:
         nonlocal state, active_level, active_boss
+        assets.set_low_hp_muffle(False, immediate=True)
         active_level = None
         active_boss = BossFight(assets, char_id=get_active_character(), starting_hp=carry_hp)
         assets.play_bgm("boss")
@@ -272,6 +275,7 @@ def main() -> None:
                     else:
                         start_boss()
                 elif action == "main_menu":
+                    assets.set_low_hp_muffle(False, immediate=True)
                     assets.play_bgm("menu")
                     state = "MAIN_MENU"
 
@@ -283,12 +287,14 @@ def main() -> None:
                     else:
                         start_level(current_level_num)
                 elif action == "main_menu":
+                    assets.set_low_hp_muffle(False, immediate=True)
                     assets.play_bgm("menu")
                     state = "MAIN_MENU"
 
             elif state == "VICTORY":
                 action = victory_screen.handle_event(event)
                 if action == "main_menu":
+                    assets.set_low_hp_muffle(False, immediate=True)
                     assets.play_bgm("menu")
                     state = "MAIN_MENU"
 
@@ -338,6 +344,7 @@ def main() -> None:
                 else:
                     start_boss(carry_hp=remaining_hp)
             elif outcome == "game_over":
+                assets.set_low_hp_muffle(False, immediate=True)
                 paused_from = "PLAYING"
                 game_over_screen.reset()
                 assets.play_sfx("game_over")
@@ -346,12 +353,14 @@ def main() -> None:
         elif state == "BOSS_FIGHT" and active_boss is not None:
             outcome = active_boss.update(dt, keys, mouse_pos=logical_mouse)
             if outcome == "victory":
+                assets.set_low_hp_muffle(False, immediate=True)
                 progression.claim_jareds_mask()
                 victory_screen.reset()
                 assets.play_sfx("victory")
                 assets.play_bgm("menu")
                 state = "VICTORY"
             elif outcome == "game_over":
+                assets.set_low_hp_muffle(False, immediate=True)
                 paused_from = "BOSS_FIGHT"
                 game_over_screen.reset()
                 assets.play_sfx("game_over")

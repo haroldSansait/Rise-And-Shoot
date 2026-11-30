@@ -17,8 +17,9 @@ Guided by **uncluttered readability** and **action-first feedback** (no walls of
 | `draw_pixel_crosshair()` | Manual-aim mouse crosshair |
 | `format_stat(value)` | Whole numbers show as integers (`10`), fractions with 1 decimal (`8.5`) — never raw float artifacts |
 | `draw_hp_shield_bars()` | Stacked Crimson HP bar + Metallic Silver Shield bar in the top-left HUD plate |
-| `draw_offscreen_indicators()` | Directional chevrons for off-screen enemies and the boss |
+| `draw_offscreen_indicators()` | Directional chevrons for off-screen enemies, the boss, and unlocked `PORTAL` targets |
 | `LevelIntroBadge` | Pre-rendered animated level/boss intro badge (`0.30s` fade-in -> hold -> `0.65s` fade-out, `2.30s` total; zero per-frame allocations) |
+| `TutorialBanner` | Pre-rendered bottom-center 6-step Level 1 tutorial (`TUTORIAL X/6`, `[TAB]` Next/Skip, persistent Exit Portal Guide on clear) |
 
 ## 2. Main Menu (`scenes/menu.py`)
 - **Background:** pre-baked tiled dungeon backdrop with vignette and scanline depth; the currently possessed vessel stands on a glowing showcase pedestal.
@@ -35,9 +36,10 @@ Guided by **uncluttered readability** and **action-first feedback** (no walls of
 - **`[L] CHANGE VESSEL`** returns to the Sanctuary Lobby; the active vessel is shown on the screen.
 
 ## 4. Sanctuary Lobby UI (`scenes/lobby.py`)
-- **HUD plates:** left `FORM: GHOST (SPIRIT)` / `VESSEL: <NAME>` in the vessel accent color; center instructions; right controls.
-- **Lobby Character Cards (`304x152`, hovering above each vessel in range):** header `NAME — Title` in accent color, compact **HP / SHD / SPD stat bars with exact numbers** (caps `12` HP, `6` SHD, `280` SPD), `Weapons:` and `Ability:` lines (`weapons_label`, `ability_label`), and a `[E] / [ENTER] / [CLICK] POSSESS BODY` prompt pill with corner brackets.
+- **HUD plates:** left `FORM: GHOST (SPIRIT)` / `VESSEL: <NAME>` in the vessel accent color; center `SANCTUARY LOBBY` (`Approach a Vessel -> [E] Possess -> Enter Top Portal`, sized with `>= 18px` horizontal padding); right controls.
+- **Lobby Character Cards (`324px` wide, dynamic height clamped below HUD):** header `NAME — Title` in accent color, compact **HP / SHD / SPD stat bars with exact numbers** (caps `12` HP, `6` SHD, `280` SPD), `Weapons:` and `Ability:` lines (`weapons_label`, `ability_label`), wrapped **`ability_desc`** description, and a `[E] / [ENTER] / [CLICK] POSSESS BODY` prompt pill with corner brackets.
 - **Trophy Pedestal:** `EMPTY TROPHY STAND` until Jared's Mask is claimed, then a floating `JARED'S MASK` label + glowing mask sprite.
+- **Sector Portal Glow:** once a vessel is possessed, `portal_glow_lobby_frames` (`132x132` additive aura) pulses behind the top Sector Portal.
 
 ## 5. In-Game HUD (`64 px` Top Bar)
 Reserved strip above the playfield so UI never covers enemies or bullets. **Pixel hearts are no longer used.**

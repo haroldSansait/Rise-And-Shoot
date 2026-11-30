@@ -2662,6 +2662,50 @@ def build_preview_contact_sheet(sheets: list[tuple[str, pygame.Surface]], scale:
     return canvas
 
 
+def build_portal_glow_sheet() -> pygame.Surface:
+    """Build a 4-frame 112x112 RGBA soft cyan radial portal lighting sheet (448x112)."""
+    fw, fh, frames = 112, 112, 4
+    sheet = pygame.Surface((fw * frames, fh), pygame.SRCALPHA)
+    cx, cy = (fw - 1) * 0.5, (fh - 1) * 0.5
+    max_r = 50.0  # Fades to alpha=0 well before the 56px border
+    peak_alphas = (68, 82, 95, 82)
+
+    for f in range(frames):
+        cell = pygame.Surface((fw, fh), pygame.SRCALPHA)
+        peak_alpha = peak_alphas[f]
+
+        # 1. Smooth radial cubic/quadratic cyan-ice light falloff
+        for y in range(fh):
+            dy = y - cy
+            for x in range(fw):
+                dx = x - cx
+                dist = math.hypot(dx, dy)
+                if dist >= max_r:
+                    continue
+                t = 1.0 - (dist / max_r)
+                falloff = (t * t) * (1.6 - 0.6 * t)  # Smooth C1-like taper to 0
+                alpha = int(round(peak_alpha * (falloff * t)))
+                if alpha <= 0:
+                    continue
+                rc = int(round(35 + (80 - 35) * t))
+                gc = int(round(130 + (220 - 130) * t))
+                bc = int(round(220 + (255 - 220) * t))
+                cell.set_at((x, y), (rc, gc, bc, alpha))
+
+        # 2. 6 tiny crisp 2x2 cyan-white light motes drifting near the portal rim
+        for m_idx in range(6):
+            ang = (m_idx * (math.pi / 3.0)) + f * (math.pi / 10.0)
+            dist = 22.0 + ((m_idx + f) % 3) * 4.0
+            mx = int(round(cx + math.cos(ang) * dist))
+            my = int(round(cy + math.sin(ang) * dist))
+            m_alpha = 100 + ((m_idx + f) % 2) * 14  # <= 114 for soft ambient look
+            m_col = (195, 245, 255, m_alpha) if (m_idx + f) % 2 == 0 else (120, 228, 255, m_alpha)
+            pygame.draw.rect(cell, m_col, (mx, my, 2, 2))
+
+        sheet.blit(cell, (f * fw, 0))
+    return sheet
+
+
 def main() -> None:
     os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
     pygame.init()
@@ -2729,6 +2773,8 @@ def main() -> None:
          build_effects_sheet_24()),
         ("ability_vfx.png (24x24, 4x5)", os.path.join(vfx_dir, "ability_vfx.png"),
          build_ability_vfx_sheet()),
+        ("portal_glow.png (112x112, 4x1)", os.path.join(assets_dir, "portal_glow.png"),
+         build_portal_glow_sheet()),
     ]
 
     for label, path, surf in outputs:

@@ -59,9 +59,11 @@ Each defender features unique **HP**, **Silver Shield** (absorbs damage first; d
 
 - **Controls Screen** (accessible from both **Main Menu** and **Pause**): Grouped arcade keybinding reference for Movement & Combat, Sanctuary Lobby, and Menus & System.
 - **Settings Screen** (accessible from both **Main Menu** and **Pause**): Live **Music Volume** & **SFX Volume** sliders (keyboard + mouse drag) and **Fullscreen `[ON/OFF]`** toggle synced with `F11`.
-- **In-Game Credits Screen:** Displays the Development Team, Background Music (`CC0` / `CC-BY 3.0`), Sound Effects (`CC-BY 4.0`), and original pixel-art credits.
+- **In-Game Credits Screen:** Displays the Development Team, Background Music (`CC0` / `CC-BY 3.0`), Sound Effects (`CC-BY 4.0`), and Gemini (Neon) procedural pixel-art credits.
+- **Sanctuary Lobby Ability Cards:** Approaching any dormant vessel displays its HP/SHD/SPD bars, weapon loadout, and wrapped signature ability description (`ability_desc`).
+- **Interactive Level 1 Tutorial & Glowing Portals:** Level 1 features a non-blocking 6-step `TutorialBanner` (`[TAB]` Next/Skip) culminating in a persistent **Exit Portal Guide** once all enemies are cleared. Active portals in both the Sanctuary Lobby and cleared Levels 1–5 emit a 4-frame `portal_glow.png` aura, with a pulsing cyan-gold off-screen `PORTAL` arrow when off-camera.
 - **Smooth Looping BGM:** Non-blocking `dt`-driven fade-out/fade-in transitions between Menu/Lobby (`8bit Bossa`), Campaign Levels 1–5 (`Battle in the Winter`), and Final Boss (`Orbital Colossus`).
-- **HUD & Navigation:** Stacked Crimson **HP Bar** + Metallic **Silver Shield Bar**, plus **Off-Screen Enemy & Boss Directional Arrows** along the playfield perimeter.
+- **HUD & Navigation:** Stacked Crimson **HP Bar** + Metallic **Silver Shield Bar**, plus **Off-Screen Enemy, Boss & Portal Directional Arrows** along the playfield perimeter.
 
 ---
 
@@ -119,6 +121,6 @@ rise_and_shoot/
 - **Development Team:** Vinz Avila, Dale Clarence Mago, Harold Kent Sansait, Mark Joseph Songcog
 - **Background Music:** `8bit Bossa` by **Joth** (`CC0`), `Battle in the Winter` by **jobromedia** (`CC-BY 3.0`), `Orbital Colossus` by **Matthew Pablo** (`CC-BY 3.0`)
 - **Sound Effects (35 cues):** RPG Pixel SFX Pack by **Helton Yan** (`CC-BY 4.0`)
-- **Sprites, Tiles & VFX:** Original team pixel art baked offline via `tools/generate_assets.py` (`CC0`)
+- **Sprites, Tiles & VFX:** Procedural 16-bit pixel art generated with **Gemini (Neon)** and baked offline via `tools/generate_assets.py` (`CC0`)
 
 See `assets/CREDITS.txt` for the complete asset register.

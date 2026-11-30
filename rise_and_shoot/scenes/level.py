@@ -27,6 +27,8 @@ from entities.world_objects import (
 )
 from ui.widgets import (
     LevelIntroBadge,
+    LowHealthOverlay,
+    TutorialBanner,
     draw_beveled_panel,
     draw_hp_shield_bars,
     draw_hud_plate,
@@ -108,16 +110,49 @@ class Level:
             subtitle=self.config["subtitle"],
             fonts=assets.fonts,
             accent_color=settings.COLOR_AMBER,
-            center_y=166,
+            center_y=174 if level_num == 1 else 166,
         )
         self.mouse_aim_active = False
         self.mouse_pos = (settings.SCREEN_WIDTH // 2, settings.SCREEN_HEIGHT // 2)
+        self._portal_glow_timer = 0.0
+        self.tutorial_phase = level_num == 1
+        self.tutorial: TutorialBanner | None = (
+            TutorialBanner(
+                settings.LEVEL1_TUTORIAL_STEPS,
+                settings.LEVEL1_TUTORIAL_CLEAR_TEXT,
+                assets.fonts,
+            )
+            if level_num == 1
+            else None
+        )
+        self.low_hp_overlay = LowHealthOverlay(self.player.hp, self.player.max_hp)
+        assets.set_low_hp_muffle(
+            0.0 < self.player.hp <= (self.player.max_hp * settings.LOW_HP_THRESHOLD),
+            immediate=True,
+        )
 
         self._hud_left_plate = pygame.Rect(10, 8, 224, 46)
         self._hud_center_plate = pygame.Rect(246, 8, 412, 46)
         self._hud_right_plate = pygame.Rect(670, 8, 280, 46)
 
+        if not self.tutorial_phase:
+            self._spawn_wave_immediate(0)
+
+    def _start_level1_combat(self) -> None:
+        """End Level 1 pre-combat tutorial, reset ability cooldown, and spawn Wave 1."""
+        if not self.tutorial_phase:
+            return
+        self.tutorial_phase = False
+        if self.tutorial is not None:
+            self.tutorial.finish_precombat()
+        self.player.ability_cooldown = 0.0
+        self.player.ability_active_timer = 0.0
+        self.player.jett_dash_charges = 0
+        self.player.jett_dash_timer = 0.0
+        self.player.jett_dash_lock = 0.0
         self._spawn_wave_immediate(0)
+        self.callout_text = f"WAVE 1 / {self.total_waves} INCOMING!"
+        self.callout_timer = 1.8
 
     # -----------------------------------------------------------------------
     # Map Parsing, Solid Collision Cache & Wave Spawning
@@ -246,15 +281,23 @@ class Level:
     def handle_event(self, event: pygame.event.Event) -> None:
         """Handle weapon switching, signature abilities, and logical mouse aim."""
         if event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_SPACE:
+            if event.key == pygame.K_TAB and self.tutorial_phase:
+                self._start_level1_combat()
+            elif event.key == pygame.K_SPACE:
                 self.mouse_aim_active = False
             elif event.key == pygame.K_q:
                 self.player.switch_weapon()
+                if self.tutorial_phase and self.tutorial is not None and self.tutorial.step_idx == 2:
+                    self.tutorial.advance()
             elif event.key in (pygame.K_e, pygame.K_LSHIFT):
                 if event.key == pygame.K_LSHIFT and self.player.is_jett_active:
                     self.player.trigger_jett_dash(self.vfx)
                 else:
-                    self.player.trigger_ability(self.abilities, self.solid_rects, self.playfield, self.vfx)
+                    activated = self.player.trigger_ability(
+                        self.abilities, self.solid_rects, self.playfield, self.vfx
+                    )
+                    if activated and self.tutorial_phase and self.tutorial is not None and self.tutorial.step_idx == 3:
+                        self.tutorial.advance()
         elif event.type == pygame.MOUSEMOTION:
             if self.viewport_rect.collidepoint(event.pos):
                 self.mouse_aim_active = True
@@ -265,8 +308,12 @@ class Level:
                 self.mouse_pos = event.pos
             elif event.button == 3:
                 self.player.switch_weapon()
+                if self.tutorial_phase and self.tutorial is not None and self.tutorial.step_idx == 2:
+                    self.tutorial.advance()
         elif event.type == pygame.MOUSEWHEEL:
             self.player.switch_weapon()
+            if self.tutorial_phase and self.tutorial is not None and self.tutorial.step_idx == 2:
+                self.tutorial.advance()
 
     def trigger_shake(self, duration: float = 0.16, intensity: int = 5) -> None:
         self.camera.trigger_shake(duration, intensity)
@@ -283,6 +330,14 @@ class Level:
         if self.callout_timer > 0.0:
             self.callout_timer = max(0.0, self.callout_timer - dt)
         self.intro_badge.update(dt)
+        self._portal_glow_timer += dt
+        if self.tutorial is not None and self.tutorial.update(dt):
+            self._start_level1_combat()
+
+        prev_px, prev_py = self.player.x, self.player.y
+        prev_bullets = len(self.bullets)
+        prev_ab_cd = self.player.ability_cooldown
+        prev_weapon_slot = self.player.weapon_slot
 
         mouse_buttons = pygame.mouse.get_pressed()
         mouse_firing = bool(mouse_buttons[0])
@@ -412,6 +467,21 @@ class Level:
             self.barrels = [b for b in self.barrels if b.alive]
             self._rebuild_solid_rects()
 
+        if self.tutorial_phase and self.tutorial is not None:
+            prev_step = self.tutorial.step_idx
+            if prev_step == 0 and (abs(self.player.x - prev_px) > 0.5 or abs(self.player.y - prev_py) > 0.5):
+                self.tutorial.advance()
+            elif prev_step == 1 and (len(self.bullets) > prev_bullets or self.player.attack_anim_timer > 0.0):
+                self.tutorial.advance()
+            elif prev_step == 2 and self.player.weapon_slot != prev_weapon_slot:
+                self.tutorial.advance()
+            elif prev_step == 3 and self.player.ability_cooldown > prev_ab_cd:
+                self.tutorial.advance()
+            elif prev_step == 4 and (props_changed or (not self.crates and not self.barrels)):
+                self.tutorial.advance()
+            if self.tutorial.step_idx == 3 and prev_step != 3:
+                self.player.ability_cooldown = 0.0
+
         # 7. Prune finished entities & VFX
         self.enemies = [e for e in self.enemies if e.alive]
         self.bullets = [b for b in self.bullets if b.alive]
@@ -420,31 +490,39 @@ class Level:
         self.vfx = [fx for fx in self.vfx if fx.alive]
 
         if self.player.lives <= 0:
+            self.assets.set_low_hp_muffle(False, immediate=True)
             return "game_over"
 
+        is_low = self.low_hp_overlay.update(dt, self.player.hp, self.player.max_hp)
+        self.assets.set_low_hp_muffle(is_low)
+
         # 8. Wave progression with 0.8s red floor spawn telegraphs & Exit Portal activation
-        living_enemies = [e for e in self.enemies if not e.dying]
-        if not living_enemies and not self.room_cleared:
-            if self.current_wave_idx + 1 < self.total_waves:
-                if not self.pending_spawns:
-                    self.pending_spawns = self._plan_wave_spawns(self.current_wave_idx + 1)
-                    self.wave_delay_timer = 0.80
-                    self.callout_text = f"WAVE {self.current_wave_idx + 2} / {self.total_waves} INCOMING!"
-                    self.callout_timer = 1.8
+        if not self.tutorial_phase:
+            living_enemies = [e for e in self.enemies if not e.dying]
+            if not living_enemies and not self.room_cleared:
+                if self.current_wave_idx + 1 < self.total_waves:
+                    if not self.pending_spawns:
+                        self.pending_spawns = self._plan_wave_spawns(self.current_wave_idx + 1)
+                        self.wave_delay_timer = 0.80
+                        self.callout_text = f"WAVE {self.current_wave_idx + 2} / {self.total_waves} INCOMING!"
+                        self.callout_timer = 1.8
+                    else:
+                        self.wave_delay_timer -= dt
+                        if self.wave_delay_timer <= 0.0:
+                            self.current_wave_idx += 1
+                            for e_type, sx, sy in self.pending_spawns:
+                                self.enemies.append(Enemy(e_type, (sx, sy), self.assets, self.enemy_damage_mult))
+                            self.pending_spawns = []
                 else:
-                    self.wave_delay_timer -= dt
-                    if self.wave_delay_timer <= 0.0:
-                        self.current_wave_idx += 1
-                        for e_type, sx, sy in self.pending_spawns:
-                            self.enemies.append(Enemy(e_type, (sx, sy), self.assets, self.enemy_damage_mult))
-                        self.pending_spawns = []
-            else:
-                self.room_cleared = True
-                if self.portal:
-                    self.portal.activate()
-                self.assets.play_sfx("portal_open")
-                self.callout_text = "SECTOR CLEAR — ENTER PORTAL!"
-                self.callout_timer = 4.0
+                    self.room_cleared = True
+                    if self.portal:
+                        self.portal.activate()
+                    self.assets.play_sfx("portal_open")
+                    if self.tutorial is not None:
+                        self.tutorial.show_clear_prompt()
+                    else:
+                        self.callout_text = "SECTOR CLEAR — ENTER PORTAL!"
+                        self.callout_timer = 4.0
 
         if self.room_cleared and self.portal and self.player.rect.colliderect(self.portal.trigger_rect):
             return "cleared"
@@ -480,6 +558,15 @@ class Level:
             if view_rect.colliderect(trap.rect):
                 trap.draw(surface, offset)
         if self.portal:
+            if self.portal.active:
+                glow_idx = int(self._portal_glow_timer * 5.0) % len(self.assets.portal_glow_frames)
+                glow_img = self.assets.portal_glow_frames[glow_idx]
+                surface.blit(
+                    glow_img,
+                    glow_img.get_rect(
+                        center=(self.portal.rect.centerx + offset[0], self.portal.rect.centery + offset[1])
+                    ),
+                )
             self.portal.draw(surface, offset)
         for p in self.pickups:
             p.draw(surface, offset)
@@ -536,34 +623,51 @@ class Level:
         for fx in self.vfx:
             fx.draw(surface, offset)
 
-        # 9. Off-screen enemy directional indicators & optional mouse crosshair
+        # 9. Off-screen enemy & unlocked portal directional indicators + optional mouse crosshair
         offscreen_targets = [
             (float(e.rect.centerx), float(e.rect.centery), False)
             for e in self.enemies
             if e.alive and not e.dying
         ]
-        if offscreen_targets:
-            draw_offscreen_indicators(surface, self.camera, offscreen_targets, settings.HUD_HEIGHT)
+        portal_target = (
+            (float(self.portal.rect.centerx), float(self.portal.rect.centery))
+            if (self.room_cleared and self.portal is not None)
+            else None
+        )
+        if offscreen_targets or portal_target is not None:
+            draw_offscreen_indicators(
+                surface,
+                self.camera,
+                offscreen_targets,
+                settings.HUD_HEIGHT,
+                portal_target=portal_target,
+                font_small=self.assets.fonts["small"],
+                pulse=self._portal_glow_timer,
+            )
 
         if self.mouse_aim_active and self.viewport_rect.collidepoint(self.mouse_pos):
             draw_pixel_crosshair(surface, self.mouse_pos)
 
         surface.set_clip(None)
+        self.low_hp_overlay.draw(surface)
 
-        # 10. Pinned Top 64px HUD & Bottom-Left Loadout Plate
+        # 10. Pinned Top 64px HUD, Loadout Plate, Intro Badge & Level 1 Tutorial
         self._draw_hud(surface)
         self.player.draw_loadout_hud(surface)
         self.intro_badge.draw(surface)
+        if self.tutorial is not None:
+            self.tutorial.draw(surface)
 
-        # 11. Brief mechanic hint / wave callout banner
+        # 11. Brief mechanic hint / wave callout banner (suppressed while TutorialBanner is visible)
         banner_text = ""
         banner_col = settings.COLOR_CYAN
-        if self.callout_timer > 0.0 and self.callout_text:
-            banner_text = self.callout_text
-            banner_col = settings.COLOR_AMBER if self.room_cleared else settings.COLOR_CYAN
-        elif self.hint_timer > 0.0:
-            banner_text = self.config["mechanic_hint"]
-            banner_col = settings.COLOR_WHITE
+        if self.tutorial is None or not self.tutorial.active:
+            if self.callout_timer > 0.0 and self.callout_text:
+                banner_text = self.callout_text
+                banner_col = settings.COLOR_AMBER if self.room_cleared else settings.COLOR_CYAN
+            elif self.hint_timer > 0.0:
+                banner_text = self.config["mechanic_hint"]
+                banner_col = settings.COLOR_WHITE
 
         if banner_text:
             txt = self.assets.fonts["body"].render(banner_text, True, banner_col)
@@ -605,6 +709,8 @@ class Level:
 
         if self.room_cleared:
             badge_str, badge_col, badge_bg = "PORTAL OPEN", settings.COLOR_CYAN, (16, 42, 54)
+        elif self.tutorial_phase:
+            badge_str, badge_col, badge_bg = "TUTORIAL", settings.COLOR_CYAN, (16, 42, 54)
         else:
             badge_str, badge_col, badge_bg = f"WAVE {self.current_wave_idx + 1}/{self.total_waves}", settings.COLOR_AMBER, (36, 30, 22)
         badge_txt = self.assets.fonts["small"].render(badge_str, True, badge_col)
@@ -614,11 +720,14 @@ class Level:
         pygame.draw.rect(surface, badge_col, badge_rect, 1)
         surface.blit(badge_txt, badge_txt.get_rect(center=badge_rect.center))
 
-        # Right Plate: Hostiles Counter + [ESC] Pause badge
+        # Right Plate: Hostiles Counter (or TUTORIAL) + [ESC] Pause badge
         draw_hud_plate(surface, self._hud_right_plate, settings.COLOR_WALL_TOP)
-        remaining = sum(1 for e in self.enemies if not e.dying)
-        hostile_col = settings.COLOR_CRIMSON if remaining else settings.COLOR_LIME
-        enemy_surf = self.assets.fonts["hud"].render(f"HOSTILES: {remaining}", True, hostile_col)
+        if self.tutorial_phase:
+            enemy_surf = self.assets.fonts["hud"].render("TUTORIAL", True, settings.COLOR_CYAN)
+        else:
+            remaining = sum(1 for e in self.enemies if not e.dying)
+            hostile_col = settings.COLOR_CRIMSON if remaining else settings.COLOR_LIME
+            enemy_surf = self.assets.fonts["hud"].render(f"HOSTILES: {remaining}", True, hostile_col)
         surface.blit(enemy_surf, (self._hud_right_plate.x + 14, self._hud_right_plate.y + 13))
 
         esc_str = "MUTE" if self.assets.muted else "[ESC] PAUSE"

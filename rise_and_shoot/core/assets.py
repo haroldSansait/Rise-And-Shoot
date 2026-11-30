@@ -10,6 +10,7 @@ Golden Rules (Animation Standards.md & SFX Library.md):
 - Wrap pygame.mixer calls safely so machines without an audio device never crash.
 """
 
+from array import array
 import os
 import pygame
 
@@ -337,7 +338,16 @@ class AssetManager:
             },
         }
 
-        # 6. Pre-cached grounded shadow ellipses (zero per-frame Surface allocation)
+        # 6. Pre-cached grounded shadow ellipses & soft portal lighting (zero per-frame Surface allocation)
+        portal_glow_sheet = load_image("", "portal_glow.png", alpha=True)
+        self.portal_glow_frames: list[pygame.Surface] = slice_row(
+            portal_glow_sheet, 0, 112, 112, 4, scale=1, with_flash=False
+        )["right"]
+        self.portal_glow_lobby_frames: list[pygame.Surface] = [
+            pygame.transform.smoothscale(f, (156, 156)).convert_alpha()
+            for f in self.portal_glow_frames
+        ]
+
         self.shadows = {
             "small": self._make_shadow(34, 14),
             "medium": self._make_shadow(52, 20),
@@ -360,7 +370,11 @@ class AssetManager:
         self.music_volume = settings.DEFAULT_MUSIC_VOLUME
         self.sfx_volume = settings.DEFAULT_SFX_VOLUME
         self.sfx: dict[str, pygame.mixer.Sound] = {}
+        self.sfx_muffled: dict[str, pygame.mixer.Sound] = {}
         self._sfx_base_volumes: dict[str, float] = {}
+        self._sfx_muffle_scales: dict[str, float] = {}
+        self._low_hp_muffle_active = False
+        self._muffle_factor = 0.0
 
         # Root-relative BGM paths (resolved once at startup, Clean-Copy ZIP safe)
         bgm_dir = os.path.join(ASSETS_DIR, "bgm")
@@ -390,6 +404,7 @@ class AssetManager:
             return
 
         sfx_dir = os.path.join(ASSETS_DIR, "sfx")
+        mixer_info = pygame.mixer.get_init()
         for key, (filename, base_volume) in settings.SFX_FILES.items():
             path = os.path.join(sfx_dir, filename)
             if not os.path.isfile(path):
@@ -399,18 +414,71 @@ class AssetManager:
                 self._sfx_base_volumes[key] = base_volume
                 sound.set_volume(base_volume * self.sfx_volume)
                 self.sfx[key] = sound
+                muffled, m_scale = self._build_muffled_sound(sound, mixer_info)
+                if muffled is not None:
+                    muffled.set_volume(base_volume * self.sfx_volume * m_scale)
+                    self.sfx_muffled[key] = muffled
+                    self._sfx_muffle_scales[key] = m_scale
             except pygame.error:
                 continue
 
+    @staticmethod
+    def _build_muffled_sound(
+        sound: pygame.mixer.Sound,
+        mixer_info: tuple[int, int, int] | None,
+    ) -> tuple[pygame.mixer.Sound | None, float]:
+        """Pre-build a low-pass filtered Sound copy (pure stdlib array) with safe fallback."""
+        try:
+            raw = sound.get_raw()
+        except pygame.error:
+            return (None, 1.0)
+
+        if mixer_info and mixer_info[1] == -16 and mixer_info[2] in (1, 2):
+            try:
+                channels = mixer_info[2]
+                samples = array("h")
+                samples.frombytes(raw)
+                n = len(samples)
+                if channels == 1:
+                    prev = 0
+                    for i in range(n):
+                        prev = prev + ((samples[i] - prev) >> 3)
+                        samples[i] = prev
+                else:
+                    prev_l = 0
+                    prev_r = 0
+                    for i in range(0, n - 1, 2):
+                        prev_l = prev_l + ((samples[i] - prev_l) >> 3)
+                        prev_r = prev_r + ((samples[i + 1] - prev_r) >> 3)
+                        samples[i] = prev_l
+                        samples[i + 1] = prev_r
+                return (pygame.mixer.Sound(buffer=samples.tobytes()), 0.65)
+            except (pygame.error, ValueError, TypeError):
+                pass
+
+        # Safe fallback: volume-ducked copy when mixer format is non-16-bit
+        try:
+            return (pygame.mixer.Sound(buffer=raw), 0.50)
+        except (pygame.error, ValueError, TypeError):
+            return (None, 1.0)
+
     def _apply_music_volume(self) -> None:
-        """Apply current music volume * fade level safely to pygame.mixer.music."""
+        """Apply current music volume * fade * low-HP duck safely to pygame.mixer.music."""
         if not self.mixer_ready:
             return
-        vol = 0.0 if self.muted else max(0.0, min(1.0, self.music_volume * self._bgm_fade_level))
+        duck = 1.0 - 0.65 * self._muffle_factor
+        vol = 0.0 if self.muted else max(0.0, min(1.0, self.music_volume * self._bgm_fade_level * duck))
         try:
             pygame.mixer.music.set_volume(vol)
         except pygame.error:
             pass
+
+    def set_low_hp_muffle(self, active: bool, immediate: bool = False) -> None:
+        """Enable/disable low-HP muffled BGM & SFX without altering user volume settings."""
+        self._low_hp_muffle_active = bool(active)
+        if immediate:
+            self._muffle_factor = 1.0 if self._low_hp_muffle_active else 0.0
+            self._apply_music_volume()
 
     def _start_bgm_track(self, track_key: str) -> None:
         """Load and loop the requested BGM track starting at 0 volume for smooth fade-in."""
@@ -447,7 +515,16 @@ class AssetManager:
             self._bgm_state = "fading_in"
 
     def update_music(self, dt: float) -> None:
-        """Advance non-blocking BGM fade-out / fade-in transitions each frame by dt."""
+        """Advance non-blocking BGM fade-out / fade-in and low-HP muffle transitions."""
+        target_muffle = 1.0 if self._low_hp_muffle_active else 0.0
+        if self._muffle_factor != target_muffle:
+            step = dt / 0.35
+            if self._muffle_factor < target_muffle:
+                self._muffle_factor = min(1.0, self._muffle_factor + step)
+            else:
+                self._muffle_factor = max(0.0, self._muffle_factor - step)
+            self._apply_music_volume()
+
         if self._bgm_state == "fading_out":
             self._bgm_fade_level = max(0.0, self._bgm_fade_level - (dt / self._bgm_fade_time))
             self._apply_music_volume()
@@ -477,12 +554,22 @@ class AssetManager:
                 sound.set_volume(base * self.sfx_volume)
             except pygame.error:
                 pass
+        for key, m_sound in self.sfx_muffled.items():
+            base = self._sfx_base_volumes.get(key, 0.5)
+            m_scale = self._sfx_muffle_scales.get(key, 0.65)
+            try:
+                m_sound.set_volume(base * self.sfx_volume * m_scale)
+            except pygame.error:
+                pass
 
     def play_sfx(self, name: str) -> None:
-        """Play a pre-loaded SFX if available and unmuted (no-op otherwise)."""
+        """Play a pre-loaded SFX (muffled variant when low-HP muffle is active)."""
         if self.muted or not self.mixer_ready or self.sfx_volume <= 0.0:
             return
-        sound = self.sfx.get(name)
+        if self._low_hp_muffle_active and name in self.sfx_muffled:
+            sound = self.sfx_muffled[name]
+        else:
+            sound = self.sfx.get(name)
         if sound is not None:
             try:
                 sound.play()
