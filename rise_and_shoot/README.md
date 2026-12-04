@@ -77,7 +77,7 @@ Each defender features unique **HP**, **Silver Shield** (absorbs damage first; d
 - **Sanctuary Lobby Ability Cards:** Approaching any dormant vessel displays its HP/SHD/SPD bars, weapon loadout, and wrapped signature ability description (`ability_desc`).
 - **Pre-Combat Level 1 Tutorial & Soft Portal Lighting:** Level 1 opens with a compact top-center 6-step `TutorialBanner` (enemies hold until the tutorial finishes or `[TAB]` skips), followed by a gold `"Sector Clear! Enter the Glowing Portal"` prompt once waves are cleared. Active portals in both the Sanctuary Lobby and cleared Levels 1–5 emit soft ambient cyan lighting (`portal_glow.png`), with a pulsing cyan-gold off-screen `PORTAL` arrow when off-camera.
 - **Level Intro Badges & Low-Health Feedback:** Each sector and boss phase opens with an animated `LevelIntroBadge`, while dropping to `<= 40%` HP triggers a retro pixel-art vignette, one-time red pulse, and muffled BGM/SFX.
-- **Smooth Looping BGM:** Non-blocking `dt`-driven fade-out/fade-in transitions between Menu/Lobby (`8bit Bossa`), Campaign Levels 1–5 (`Battle in the Winter`), and Final Boss (`Orbital Colossus`).
+- **Smooth Looping BGM:** Non-blocking `dt`-driven fade-out/fade-in transitions between Menu/Lobby (`8bit Bossa`), Opening Cutscene (`Dark Ambience Loop`), Campaign Levels 1–5 (`Battle in the Winter`), Final Boss (`Blackmoor Colossus`), and Victory Cutscene (`Blackmoor Colossus — No Vocals`).
 - **HUD & Navigation:** Stacked Crimson **HP Bar** + Metallic **Silver Shield Bar**, plus **Off-Screen Enemy, Boss & Portal Directional Arrows** along the playfield perimeter.
 
 ---
@@ -134,7 +134,7 @@ rise_and_shoot/
 ## Development Team & Asset Credits
 
 - **Development Team:** Vinz Avila, Dale Clarence Mago, Harold Kent Sansait, Mark Joseph Songcog
-- **Background Music:** `8bit Bossa` by **Joth** (`CC0`), `Battle in the Winter` by **jobromedia** (`CC-BY 3.0`), `Orbital Colossus` by **Matthew Pablo** (`CC-BY 3.0`)
+- **Background Music:** `8bit Bossa` by **Joth** (`CC0`), `Dark Ambience Loop` by **Iwan Gabovitch** (`CC-BY 3.0`), `Battle in the Winter` by **jobromedia** (`CC-BY 3.0`), `Blackmoor Colossus (Loop & No Vocals)` by **Matthew Pablo** (`CC-BY 3.0`)
 - **Sound Effects (35 cues):** RPG Pixel SFX Pack by **Helton Yan** (`CC-BY 4.0`)
 - **Sprites, Tiles & VFX:** Procedural 16-bit pixel art generated with **Gemini (Neon)** and baked offline via `tools/generate_assets.py` (`CC0`)
 

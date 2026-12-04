@@ -66,8 +66,10 @@ COLOR_SHIELD_DARK = (125, 136, 153)  # #7D8899 Silver lower edge
 # ---------------------------------------------------------------------------
 BGM_FILES = {
     "menu": "8bit Bossa.mp3",
+    "intro": "Iwan Gabovitch - Dark Ambience Loop.mp3",
     "level": "Battle in the winter.mp3",
-    "boss": "Orbital Colossus_0.mp3",
+    "boss": "Blackmoor Colossus Loop.wav",
+    "ending": "Blackmoor Colossus Loop (No Vocals).wav",
 }
 DEFAULT_MUSIC_VOLUME = 0.55
 DEFAULT_SFX_VOLUME = 0.80
@@ -763,8 +765,9 @@ CREDITS_SECTIONS = [
     ]),
     ("BACKGROUND MUSIC (BGM)", COLOR_CYAN, [
         "8bit Bossa — Joth (CC0)",
+        "Dark Ambience Loop — Iwan Gabovitch (CC-BY 3.0)",
         "Battle in the Winter — jobromedia (CC-BY 3.0)",
-        "Orbital Colossus — Matthew Pablo (CC-BY 3.0)",
+        "Blackmoor Colossus (Loop & No Vocals) — Matthew Pablo (CC-BY 3.0)",
     ]),
     ("SOUND EFFECTS (SFX)", COLOR_LIME, [
         "RPG Pixel SFX Pack (51 cues) — Helton Yan (CC-BY 4.0)",

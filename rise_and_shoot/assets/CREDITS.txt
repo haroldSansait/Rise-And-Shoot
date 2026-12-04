@@ -55,17 +55,27 @@ tools/generate_assets.py.
 
 [MUSIC / BGM]
 - assets/bgm/8bit Bossa.mp3
-  Usage: Main Menu, Level Select, Sanctuary Lobby, Settings, Credits & Victory BGM
+  Usage: Main Menu, Level Select, Sanctuary Lobby, Settings & Credits BGM
   Author: Joth
   License: CC0
+
+- assets/bgm/Iwan Gabovitch - Dark Ambience Loop.mp3
+  Usage: Opening Lore Cutscene BGM
+  Author: Iwan Gabovitch
+  License: CC-BY 3.0
 
 - assets/bgm/Battle in the winter.mp3
   Usage: Campaign Levels 1-5 BGM
   Author: jobromedia
   License: CC-BY 3.0
 
-- assets/bgm/Orbital Colossus_0.mp3
+- assets/bgm/Blackmoor Colossus Loop.wav
   Usage: Final Boss Fight (Intro Cutscene & Phases 1-3) BGM
+  Author: Matthew Pablo
+  License: CC-BY 3.0
+
+- assets/bgm/Blackmoor Colossus Loop (No Vocals).wav
+  Usage: Victory Screen & Post-Boss Ending Cutscene BGM
   Author: Matthew Pablo
   License: CC-BY 3.0
 

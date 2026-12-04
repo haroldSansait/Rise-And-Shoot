@@ -303,7 +303,7 @@ class ScrollingCredits:
                 continue
 
             sub = canvas.subsurface((0, c_y0, canvas_w, src_h))
-            scaled = pygame.transform.smoothscale(sub, (dst_w, strip_h))
+            scaled = pygame.transform.scale(sub, (dst_w, strip_h))
             if alpha < 254:
                 scaled.set_alpha(alpha)
             surface.blit(scaled, (dst_x, screen_y))

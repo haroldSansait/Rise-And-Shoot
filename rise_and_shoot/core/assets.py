@@ -575,19 +575,20 @@ class AssetManager:
         except pygame.error:
             pass
 
-    def play_bgm(self, track_key: str, fade_time: float = 0.65) -> None:
+    def play_bgm(self, track_key: str, fade_time: float = 0.65, restart: bool = False) -> None:
         """Request a BGM track with non-blocking smooth fade-out -> fade-in transition."""
         if track_key not in self.bgm_paths:
             return
-        if self._bgm_target == track_key and self._bgm_state in ("playing", "fading_in"):
-            return
-        if self._bgm_current == track_key and self._bgm_state in ("playing", "fading_in"):
-            self._bgm_target = track_key
-            return
+        if not restart:
+            if self._bgm_target == track_key and self._bgm_state in ("playing", "fading_in"):
+                return
+            if self._bgm_current == track_key and self._bgm_state in ("playing", "fading_in"):
+                self._bgm_target = track_key
+                return
 
         self._bgm_target = track_key
         self._bgm_fade_time = max(0.05, fade_time)
-        if self._bgm_current is not None and self._bgm_fade_level > 0.01:
+        if not restart and self._bgm_current is not None and self._bgm_fade_level > 0.01:
             self._bgm_state = "fading_out"
         else:
             self._start_bgm_track(track_key)

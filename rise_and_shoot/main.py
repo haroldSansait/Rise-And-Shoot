@@ -176,9 +176,10 @@ def main() -> None:
 
     def start_intro_cutscene() -> None:
         nonlocal state
+        assets.set_bgm_duck(1.0)
         assets.set_low_hp_muffle(False, immediate=True)
         intro_cutscene.reset()
-        assets.play_bgm("menu", fade_time=0.8)
+        assets.play_bgm("intro", fade_time=0.8)
         state = "INTRO_CUTSCENE"
 
     def start_level(level_num: int, carry_hp: float | None = None) -> None:
@@ -209,7 +210,7 @@ def main() -> None:
             starting_hp=carry_hp,
             god_mode=progression.god_mode,
         )
-        assets.play_bgm("boss", fade_time=1.8)
+        assets.play_bgm("boss", fade_time=1.8, restart=True)
         state = "BOSS_FIGHT"
 
     running = True
@@ -448,7 +449,7 @@ def main() -> None:
             elif state == "ENDING_CUTSCENE":
                 if ending_cutscene.handle_event(event) == "done":
                     scrolling_credits.reset()
-                    assets.play_bgm("menu")
+                    assets.play_bgm("ending", fade_time=0.8)
                     state = "CREDITS_ROLL"
 
         if not running:
@@ -531,7 +532,7 @@ def main() -> None:
                 progression.claim_jareds_mask()
                 victory_screen.reset(char_id=active_boss.char_id, run_seconds=boss_elapsed_time)
                 assets.play_sfx("victory")
-                assets.play_bgm("menu")
+                assets.play_bgm("ending", fade_time=0.8)
                 state = "VICTORY"
             elif outcome == "game_over":
                 assets.set_low_hp_muffle(False, immediate=True)
@@ -549,13 +550,13 @@ def main() -> None:
         elif state == "VICTORY":
             if victory_screen.update(dt) == "ending":
                 ending_cutscene.start(victory_screen.vessel_id)
-                assets.play_bgm("menu")
+                assets.play_bgm("ending", fade_time=0.8)
                 state = "ENDING_CUTSCENE"
 
         elif state == "ENDING_CUTSCENE":
             if ending_cutscene.update(dt) == "done":
                 scrolling_credits.reset()
-                assets.play_bgm("menu")
+                assets.play_bgm("ending", fade_time=0.8)
                 state = "CREDITS_ROLL"
 
         # 4. Draw onto fixed 960x640 logical canvas
