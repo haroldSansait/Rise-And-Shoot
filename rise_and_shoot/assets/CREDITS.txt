@@ -70,9 +70,8 @@ tools/generate_assets.py.
   License: CC-BY 3.0
 
 [AUDIO / SFX]
-All 49 SFX below were imported from the RPG Pixel SFX pack by Helton Yan
-(CC-BY 4.0), trimmed and converted to 44.1kHz 16-bit stereo PCM via
-tools/import_sfx.py (original source library left intact).
+All 51 SFX below were sourced from the RPG Pixel SFX pack by Helton Yan
+(CC-BY 4.0) with the original RPG_Pixel_SFX/ library left 100% intact.
 
 -- Core 12 SFX --
 - assets/sfx/ui_move.wav
@@ -272,4 +271,13 @@ tools/import_sfx.py (original source library left intact).
 
 - assets/sfx/sfx_cheat_unlock.wav
   Original Source File: RPG_Pixel_SFX/DSGNTonl_USABLE-Scifi Select_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+-- Slow-Motion Death ("WASTED") Sequence SFX (2 cues, Helton Yan CC-BY 4.0) --
+- assets/sfx/sfx_wasted_slowmo.wav
+  Original Source File: RPG_Pixel_SFX/DSGNSynth_BUFF-Mecha Failing_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_wasted_sting.wav
+  Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Mecha Intense Hit_HY_PC-001.wav
   Author & License: Helton Yan (CC-BY 4.0)

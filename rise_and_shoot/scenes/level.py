@@ -30,6 +30,7 @@ from entities.world_objects import (
     MachineryProp,
     OneShotVFX,
 )
+from ui.screens import WastedSequence
 from ui.widgets import (
     LevelIntroBadge,
     LowHealthOverlay,
@@ -98,6 +99,7 @@ class Level:
         )
         self.camera.snap_to(self.player.x, self.player.y)
         self.hit_blur = HitBlurController(self.viewport_rect.w, self.viewport_rect.h)
+        self.wasted = WastedSequence(assets)
 
         self.abilities = AbilityManager(assets)
         self.enemies: list[Enemy] = []
@@ -287,11 +289,53 @@ class Level:
 
         self._rebuild_solid_rects()
 
+    @property
+    def is_wasted(self) -> bool:
+        return self.wasted.active
+
+    def _begin_wasted(self) -> None:
+        """Lock player controls, flush queued bursts, and enter GTA slow-mo WASTED sequence."""
+        self.player.burst_remaining = 0
+        self.player.invuln_timer = 0.0
+        self.player.hit_flash_timer = 0.0
+        self.player.animator.set_state("death", force_reset=True)
+        self.hit_blur.blur_timer = 0.0
+        self.hit_blur.hitstop_timer = 0.0
+        self.wasted.trigger()
+
+    def _update_wasted_world(self, sim_dt: float) -> None:
+        """Step world objects, enemies, bullets, and player collapse cleanly in slow-motion."""
+        self.player.burst_remaining = 0
+        self.player.animator.update(sim_dt)
+        self.player.motion_trail.update(sim_dt)
+        self.camera.update(sim_dt, self.player.x, self.player.y)
+        if sim_dt <= 0.0:
+            return
+        for trap in self.traps:
+            trap.update(sim_dt)
+        for m in self.machineries:
+            m.update(sim_dt)
+        for crate in self.crates:
+            crate.update(sim_dt)
+        for enemy in self.enemies:
+            enemy.update(sim_dt, self.player, self.solid_rects, self.playfield, self.bullets)
+        for bullet in self.bullets:
+            hit_wall = bullet.update(sim_dt, self.static_solids, self.playfield)
+            if hit_wall and len(self.vfx) < settings.MAX_ACTIVE_VFX:
+                self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
+        self.bullets = [b for b in self.bullets if b.alive]
+        for fx in self.vfx:
+            fx.update(sim_dt)
+        self.vfx = [fx for fx in self.vfx if fx.alive]
+
     # -----------------------------------------------------------------------
     # Events & Simulation Update
     # -----------------------------------------------------------------------
-    def handle_event(self, event: pygame.event.Event) -> None:
-        """Handle weapon switching, signature abilities, and logical mouse aim."""
+    def handle_event(self, event: pygame.event.Event) -> str | None:
+        """Handle weapon switching, abilities, aim, or WASTED death prompts."""
+        if self.wasted.active:
+            return self.wasted.handle_event(event)
+
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_TAB and self.tutorial_phase:
                 self._start_level1_combat()
@@ -326,6 +370,7 @@ class Level:
             self.player.switch_weapon()
             if self.tutorial_phase and self.tutorial is not None and self.tutorial.step_idx == 2:
                 self.tutorial.advance()
+        return None
 
     def trigger_shake(self, duration: float = 0.16, intensity: int = 5) -> None:
         self.camera.trigger_shake(duration, intensity)
@@ -336,7 +381,12 @@ class Level:
         keys: pygame.key.ScancodeWrapper,
         mouse_pos: tuple[int, int] | None = None,
     ) -> str | None:
-        """Advance level simulation by dt. Returns 'cleared', 'game_over', or None."""
+        """Advance level simulation by dt. Returns 'cleared' or None (death runs WASTED sequence)."""
+        if self.wasted.active:
+            sim_dt = self.wasted.update(dt)
+            self._update_wasted_world(sim_dt)
+            return None
+
         sim_dt = self.hit_blur.step_timers(dt)
         if sim_dt <= 0.0:
             self.camera.update(dt, self.player.x, self.player.y)
@@ -511,8 +561,8 @@ class Level:
         self.vfx = [fx for fx in self.vfx if fx.alive]
 
         if self.player.lives <= 0:
-            self.assets.set_low_hp_muffle(False, immediate=True)
-            return "game_over"
+            self._begin_wasted()
+            return None
 
         is_low = self.low_hp_overlay.update(dt, self.player.hp, self.player.max_hp)
         self.assets.set_low_hp_muffle(is_low)
@@ -554,6 +604,15 @@ class Level:
     # Rendering (Clipped Scrolled World + Pinned Top HUD & Loadout Plate)
     # -----------------------------------------------------------------------
     def draw(self, surface: pygame.Surface) -> None:
+        if self.wasted.active:
+            self._draw_scene(self.wasted.world_surf, is_wasted=True)
+            offset = self.camera.get_offset()
+            focus = (self.player.x + offset[0], self.player.y + offset[1])
+            self.wasted.draw_composite(surface, focus, self.viewport_rect)
+            return
+        self._draw_scene(surface, is_wasted=False)
+
+    def _draw_scene(self, surface: pygame.Surface, is_wasted: bool = False) -> None:
         surface.fill(settings.COLOR_OUTLINE)
         offset = self.camera.get_offset()
         view_rect = self.camera.get_view_rect()
@@ -675,9 +734,10 @@ class Level:
             draw_pixel_crosshair(surface, self.mouse_pos)
 
         surface.set_clip(None)
-        # Impact Hit Blur applied over world viewport ONLY (HUD & HP bar drawn after stay razor-sharp!)
-        self.hit_blur.draw(surface, self.viewport_rect)
-        self.low_hp_overlay.draw(surface)
+        if not is_wasted:
+            # Impact Hit Blur applied over world viewport ONLY (HUD & HP bar drawn after stay razor-sharp!)
+            self.hit_blur.draw(surface, self.viewport_rect)
+            self.low_hp_overlay.draw(surface)
 
         # 10. Pinned Top 64px HUD, Loadout Plate, Intro Badge & Level 1 Tutorial
         self._draw_hud(surface)

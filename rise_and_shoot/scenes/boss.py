@@ -34,6 +34,7 @@ from entities.world_objects import (
     MachineryProp,
     OneShotVFX,
 )
+from ui.screens import WastedSequence
 from ui.widgets import (
     LevelIntroBadge,
     LowHealthOverlay,
@@ -94,6 +95,13 @@ class BossFight:
         },
     ]
     LETTERBOX_MAX_H = 84
+
+    # Smooth Boss Phase-Transition Zoom-In -> Peak VFX -> Zoom-Out (~1.65s total)
+    PT_ZOOM_TARGET = 1.55
+    PT_ZOOM_IN_DUR = 0.45
+    PT_PEAK_DUR = 0.70
+    PT_ZOOM_OUT_DUR = 0.50
+    PT_TOTAL_DUR = PT_ZOOM_IN_DUR + PT_PEAK_DUR + PT_ZOOM_OUT_DUR
 
     def __init__(
         self,
@@ -189,11 +197,26 @@ class BossFight:
         self._smoke_clouds: list[list] = []  # [wx, wy, vx, vy, variant, layer, alpha]
         self._init_cutscene_smoke()
 
-        # Pre-allocated world scratch canvas for crisp zoomed cutscene framing & Hit Blur
+        # Pre-allocated world scratch canvas for crisp zoomed cutscene framing, phase zoom & Hit Blur
         self._world_canvas = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT)).convert()
         self._crimson_rim = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), pygame.SRCALPHA)
+        self._pt_dim_veil = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), pygame.SRCALPHA)
+        self._pt_flash_veil = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), pygame.SRCALPHA)
         self.hit_blur = HitBlurController(self.viewport_rect.w, self.viewport_rect.h)
+        self.wasted = WastedSequence(assets)
         self.camera.snap_to(self.boss.x, self.boss.y)
+
+        # Phase-transition state (fired ONCE per boundary: 1->2, 2->3)
+        self._pt_timer = 0.0
+        self._pt_target_phase = 2
+        self._pt_peak_fired = False
+        self._pt_dim_alpha = 0.0
+        self._pt_flash_alpha = 0.0
+        self._pt_banner_alpha = 0.0
+        self._pt_sparks: list[list] = []  # [x, y, vx, vy, col, sz, mode]
+        self._pt_waves: list[list] = []   # [x, y, r, max_r, alpha, speed, col]
+        self._pt_flare_p2, self._pt_flare_p3 = self._build_phase_flare_variants()
+        self._pt_banners = self._build_phase_banners()
 
         # Loot drop state
         self.mask_drop: JaredsMaskDrop | None = None
@@ -327,7 +350,71 @@ class BossFight:
             return
         self._enter_cutscene_beat(self.cutscene_idx + 1)
 
-    def handle_event(self, event: pygame.event.Event) -> None:
+    def _build_phase_flare_variants(self) -> tuple[list[pygame.Surface], list[pygame.Surface]]:
+        """Pre-cache enlarged tinted boss_aura_flare_sheet frames for Phase 2 & Phase 3 once."""
+        p2_frames: list[pygame.Surface] = []
+        p3_frames: list[pygame.Surface] = []
+        for frame in self.assets.boss_aura_flare_frames:
+            enlarged = pygame.transform.scale(
+                frame, (int(frame.get_width() * 1.35), int(frame.get_height() * 1.35))
+            )
+            f2 = enlarged.copy()
+            f2.fill((255, 196, 130, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            p2_frames.append(f2.convert_alpha())
+
+            f3 = enlarged.copy()
+            f3.fill((255, 118, 245, 255), special_flags=pygame.BLEND_RGBA_MULT)
+            p3_frames.append(f3.convert_alpha())
+        return p2_frames, p3_frames
+
+    @property
+    def is_wasted(self) -> bool:
+        return self.wasted.active
+
+    def _begin_wasted(self) -> None:
+        """Lock combat, flush queued bursts, cancel phase zoom cleanly & launch WASTED sequence."""
+        self.player.burst_remaining = 0
+        self.player.invuln_timer = 0.0
+        self.player.hit_flash_timer = 0.0
+        self.player.animator.set_state("death", force_reset=True)
+        self.hit_blur.blur_timer = 0.0
+        self.hit_blur.hitstop_timer = 0.0
+        if self.sub_state == "PHASE_TRANSITION":
+            self.boss.apply_pending_phase_visuals(self.vfx)
+            self.boss.invulnerable = False
+            self.cam_zoom = 1.0
+            self.sub_state = "COMBAT"
+        self.wasted.trigger()
+
+    def _update_wasted_world(self, sim_dt: float) -> None:
+        """Step arena entities, boss, projectiles, and player collapse smoothly in slow-motion."""
+        self.player.burst_remaining = 0
+        self.player.animator.update(sim_dt)
+        self.player.motion_trail.update(sim_dt)
+        self.camera.update(sim_dt, self.player.x, self.player.y)
+        if sim_dt <= 0.0:
+            return
+        for m in self.machineries:
+            m.update(sim_dt)
+        for crate in self.crates:
+            crate.update(sim_dt)
+        if self.boss.alive and not self.boss.dying:
+            self.boss.animator.update(sim_dt)
+            self.boss.motion_trail.update(sim_dt)
+        for minion in self.minions:
+            minion.update(sim_dt, self.player, self.solid_rects, self.playfield, self.bullets)
+        self._update_stray_bullets(sim_dt)
+        for fx in self.vfx:
+            fx.update(sim_dt)
+        self.vfx = [fx for fx in self.vfx if fx.alive]
+
+    def handle_event(self, event: pygame.event.Event) -> str | None:
+        if self.wasted.active:
+            return self.wasted.handle_event(event)
+
+        if self.sub_state == "PHASE_TRANSITION":
+            return None
+
         if self.sub_state == "CUTSCENE":
             if event.type == pygame.KEYDOWN:
                 if event.key in (pygame.K_TAB, pygame.K_ESCAPE):
@@ -336,7 +423,7 @@ class BossFight:
                     self._advance_cutscene()
             elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                 self._advance_cutscene()
-            return
+            return None
 
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_SPACE:
@@ -360,20 +447,179 @@ class BossFight:
                 self.player.switch_weapon()
         elif event.type == pygame.MOUSEWHEEL:
             self.player.switch_weapon()
+        return None
 
     def trigger_shake(self, duration: float = 0.2, intensity: int = 6) -> None:
         self.camera.trigger_shake(duration, intensity)
 
     def _on_boss_phase_change(self) -> None:
-        self.trigger_shake(0.35, 8)
-        if self.boss.hp > 0:
-            if self.boss.phase == 2:
-                self.callout_text = "PHASE 2 — JARED BOARDED THE BATTLE MECH!"
-            elif self.boss.phase == 3:
-                self.callout_text = "PHASE 3 — OVERDRIVE PROTOCOL ENGAGED!"
+        """Launch smooth 1.0x -> 1.55x -> 1.0x phase transition zoom & VFX once per boundary."""
+        if self.wasted.active or self.boss.hp <= 0.0 or self.boss.dying:
+            self.trigger_shake(0.35, 8)
+            return
+        if self.boss.pending_phase is None or self.sub_state != "COMBAT":
+            return
+
+        self.sub_state = "PHASE_TRANSITION"
+        self._pt_target_phase = int(self.boss.pending_phase)
+        self._pt_timer = 0.0
+        self._pt_peak_fired = False
+        self._pt_dim_alpha = 0.0
+        self._pt_flash_alpha = 0.0
+        self._pt_banner_alpha = 0.0
+        self._pt_sparks.clear()
+        self._pt_waves.clear()
+
+        # Fairness guards: both temporarily invulnerable, burst flushed, enemy shots dissipated
+        self.boss.invulnerable = True
+        self.player.invuln_timer = max(self.player.invuln_timer, self.PT_TOTAL_DUR + 0.25)
+        self.player.burst_remaining = 0
+        self.player.fire_cooldown = max(self.player.fire_cooldown, 0.25)
+
+        remaining_bullets: list[Bullet] = []
+        dissipated_vfx = 0
+        for b in self.bullets:
+            if b.owner == "enemy":
+                if dissipated_vfx < 16 and len(self.vfx) < settings.MAX_ACTIVE_VFX:
+                    self.vfx.append(OneShotVFX(b.x, b.y, "deflect", self.assets))
+                    dissipated_vfx += 1
             else:
-                self.callout_text = f"JAREDIAN GENERAL — PHASE {self.boss.phase}!"
-            self.callout_timer = 2.6
+                remaining_bullets.append(b)
+        self.bullets = remaining_bullets
+        self.aerial_strikes.clear()
+
+        # Spawn converging inward energy sparks pulling toward the General
+        p_cols = (
+            [settings.COLOR_CRIMSON, settings.COLOR_AMBER, settings.COLOR_WHITE]
+            if self._pt_target_phase == 2
+            else [settings.COLOR_CRIMSON, settings.COLOR_VIOLET, settings.COLOR_WHITE]
+        )
+        for i in range(26):
+            ang = i * (math.tau / 26.0) + self._cutscene_rng.uniform(-0.15, 0.15)
+            dist = self._cutscene_rng.uniform(75.0, 155.0)
+            sx = self.boss.x + math.cos(ang) * dist
+            sy = self.boss.y + math.sin(ang) * dist
+            self._pt_sparks.append([sx, sy, 0.0, 0.0, self._cutscene_rng.choice(p_cols), self._cutscene_rng.randint(2, 4), "in"])
+
+        self.assets.play_sfx("sfx_camera_whoosh")
+        self.trigger_shake(0.18, 3)
+
+    def _update_phase_transition(self, dt: float) -> None:
+        """Advance Stage 1 Zoom-In (0.45s) -> Stage 2 Peak VFX (0.70s) -> Stage 3 Zoom-Out (0.50s)."""
+        self._pt_timer += dt
+        self.player.burst_remaining = 0
+        self.player.motion_trail.update(dt)
+        self.boss.animator.update(dt)
+        self._update_stray_bullets(dt)
+        for fx in self.vfx:
+            fx.update(dt)
+        self.vfx = [fx for fx in self.vfx if fx.alive]
+
+        if self._pt_flash_alpha > 0.0:
+            self._pt_flash_alpha = max(0.0, self._pt_flash_alpha - dt * 520.0)
+
+        t1 = self.PT_ZOOM_IN_DUR
+        t2 = t1 + self.PT_PEAK_DUR
+        t3 = t2 + self.PT_ZOOM_OUT_DUR
+
+        if self._pt_timer < t1:
+            # Stage 1: Smooth cubic ease-out zoom-in (1.0x -> 1.55x) centered on General
+            u = min(1.0, self._pt_timer / max(0.01, t1))
+            ease = 1.0 - (1.0 - u) ** 3
+            self.cam_zoom = 1.0 + (self.PT_ZOOM_TARGET - 1.0) * ease
+            self._pt_dim_alpha = 95.0 * ease
+            self._pt_banner_alpha = 0.0
+            self.camera.update(dt, self.boss.x, self.boss.y, smoothness=9.0)
+
+        elif self._pt_timer < t2:
+            # Stage 2: Zoomed focus peak VFX (converging sparks -> flash + visual swap + shockwaves)
+            u = min(1.0, (self._pt_timer - t1) / max(0.01, self.PT_PEAK_DUR))
+            self.cam_zoom = self.PT_ZOOM_TARGET
+            self._pt_dim_alpha = 95.0
+            self._pt_banner_alpha = min(255.0, (u / 0.28) * 255.0)
+            self.camera.update(dt, self.boss.x, self.boss.y, smoothness=10.0)
+
+            if u >= 0.50 and not self._pt_peak_fired:
+                self._pt_peak_fired = True
+                self.boss.apply_pending_phase_visuals(self.vfx)
+                self.assets.play_sfx("sfx_boss_shockwave")
+                self.assets.play_sfx("sfx_boss_sting")
+                self.trigger_shake(0.32, 6)
+                self._pt_flash_alpha = 185.0
+
+                accent = settings.COLOR_AMBER if self._pt_target_phase == 2 else settings.COLOR_VIOLET
+                self._pt_waves.append([self.boss.x, self.boss.y - 4.0, 12.0, 230.0, 245.0, 340.0, settings.COLOR_WHITE])
+                self._pt_waves.append([self.boss.x, self.boss.y - 4.0, 6.0, 200.0, 235.0, 270.0, accent])
+                self._pt_waves.append([self.boss.x, self.boss.y - 4.0, 2.0, 165.0, 225.0, 210.0, settings.COLOR_CRIMSON])
+
+                self._pt_sparks.clear()
+                burst_cols = [settings.COLOR_CRIMSON, accent, settings.COLOR_WHITE]
+                for i in range(28):
+                    ang = i * (math.tau / 28.0) + self._cutscene_rng.uniform(-0.1, 0.1)
+                    spd = self._cutscene_rng.uniform(110.0, 250.0)
+                    self._pt_sparks.append([
+                        self.boss.x,
+                        self.boss.y - 4.0,
+                        math.cos(ang) * spd,
+                        math.sin(ang) * spd,
+                        self._cutscene_rng.choice(burst_cols),
+                        self._cutscene_rng.randint(2, 4),
+                        "out",
+                    ])
+
+        elif self._pt_timer < t3:
+            # Stage 3: Smooth cubic ease-in-out zoom-out (1.55x -> 1.0x) back to combat!
+            u = min(1.0, (self._pt_timer - t2) / max(0.01, self.PT_ZOOM_OUT_DUR))
+            ease = 3.0 * u * u - 2.0 * u * u * u
+            self.cam_zoom = self.PT_ZOOM_TARGET + (1.0 - self.PT_ZOOM_TARGET) * ease
+            self._pt_dim_alpha = 95.0 * (1.0 - ease)
+            self._pt_banner_alpha = 255.0 * max(0.0, 1.0 - u * 1.45)
+            fx = self.boss.x + (self.player.x - self.boss.x) * ease
+            fy = self.boss.y + (self.player.y - self.boss.y) * ease
+            self.camera.update(dt, fx, fy, smoothness=10.0)
+
+        else:
+            # Seamlessly unlock full combat at zoom == 1.0
+            if self.boss.pending_phase is not None:
+                self.boss.apply_pending_phase_visuals(self.vfx)
+            self.cam_zoom = 1.0
+            self._pt_dim_alpha = 0.0
+            self._pt_flash_alpha = 0.0
+            self._pt_banner_alpha = 0.0
+            self._pt_sparks.clear()
+            self._pt_waves.clear()
+            self.boss.invulnerable = False
+            self.boss.attack_timer = max(self.boss.attack_timer, 0.75)
+            self.sub_state = "COMBAT"
+            return
+
+        # Animate sparks & expanding concentric shockwave rings
+        alive_sparks: list[list] = []
+        for sp in self._pt_sparks:
+            if sp[6] == "in":
+                dx = self.boss.x - sp[0]
+                dy = (self.boss.y - 4.0) - sp[1]
+                dist = math.hypot(dx, dy)
+                if dist > 6.0:
+                    pull = min(dist, 220.0 * dt)
+                    sp[0] += (dx / dist) * pull
+                    sp[1] += (dy / dist) * pull
+                    alive_sparks.append(sp)
+            else:
+                sp[0] += sp[2] * dt
+                sp[1] += sp[3] * dt
+                sp[2] *= max(0.0, 1.0 - 2.2 * dt)
+                sp[3] *= max(0.0, 1.0 - 2.2 * dt)
+                alive_sparks.append(sp)
+        self._pt_sparks = alive_sparks
+
+        alive_waves: list[list] = []
+        for sw in self._pt_waves:
+            sw[2] += sw[5] * dt
+            sw[4] = max(0.0, sw[4] - 280.0 * dt)
+            if sw[2] < sw[3] and sw[4] > 4.0:
+                alive_waves.append(sw)
+        self._pt_waves = alive_waves
 
     def _detonate_barrel(self, barrel: ExplosiveBarrel) -> None:
         if not barrel.alive:
@@ -435,6 +681,11 @@ class BossFight:
         keys: pygame.key.ScancodeWrapper,
         mouse_pos: tuple[int, int] | None = None,
     ) -> str | None:
+        if self.wasted.active:
+            sim_dt = self.wasted.update(dt)
+            self._update_wasted_world(sim_dt)
+            return None
+
         if self.callout_timer > 0.0:
             self.callout_timer = max(0.0, self.callout_timer - dt)
         if self.intro_badge is not None:
@@ -446,6 +697,11 @@ class BossFight:
         # 1. Revamped Cinematic In-Engine Boss Intro Cutscene
         if self.sub_state == "CUTSCENE":
             self._update_cutscene(dt)
+            return None
+
+        # 1b. Smooth Boss Phase-Transition Zoom-In -> Peak VFX -> Zoom-Out
+        if self.sub_state == "PHASE_TRANSITION":
+            self._update_phase_transition(dt)
             return None
 
         sim_dt = self.hit_blur.step_timers(dt)
@@ -695,8 +951,8 @@ class BossFight:
         self.vfx = [fx for fx in self.vfx if fx.alive]
 
         if self.player.lives <= 0:
-            self.assets.set_low_hp_muffle(False, immediate=True)
-            return "game_over"
+            self._begin_wasted()
+            return None
 
         is_low = self.low_hp_overlay.update(dt, self.player.hp, self.player.max_hp)
         self.assets.set_low_hp_muffle(is_low)
@@ -1022,12 +1278,26 @@ class BossFight:
             if off_targets:
                 draw_offscreen_indicators(surface, self.camera, off_targets, settings.HUD_HEIGHT)
 
-        if self.sub_state != "CUTSCENE" and self.mouse_aim_active and self.viewport_rect.collidepoint(self.mouse_pos):
+        if self.sub_state not in ("CUTSCENE", "PHASE_TRANSITION") and not self.wasted.active and self.mouse_aim_active and self.viewport_rect.collidepoint(self.mouse_pos):
             draw_pixel_crosshair(surface, self.mouse_pos)
 
         surface.set_clip(None)
 
     def draw(self, surface: pygame.Surface, suppress_banners: bool = False) -> None:
+        if self.wasted.active:
+            self._draw_active_frame(self.wasted.world_surf, suppress_banners=True, is_wasted=True)
+            offset = self.camera.get_offset()
+            focus = (self.player.x + offset[0], self.player.y + offset[1])
+            self.wasted.draw_composite(surface, focus, self.viewport_rect)
+            return
+        self._draw_active_frame(surface, suppress_banners=suppress_banners, is_wasted=False)
+
+    def _draw_active_frame(
+        self,
+        surface: pygame.Surface,
+        suppress_banners: bool = False,
+        is_wasted: bool = False,
+    ) -> None:
         surface.fill(settings.COLOR_OUTLINE)
         offset = self.camera.get_offset()
 
@@ -1071,10 +1341,44 @@ class BossFight:
             self._draw_cutscene_overlay(surface, boss_screen_x, boss_screen_y)
             return
 
+        # 1b. Smooth Boss Phase-Transition Zoom-In -> Peak VFX -> Zoom-Out
+        if self.sub_state == "PHASE_TRANSITION":
+            self._world_canvas.fill(settings.COLOR_OUTLINE)
+            self._draw_world_layer(self._world_canvas, offset)
+            self._draw_phase_transition_world_vfx(self._world_canvas, offset)
+
+            z = max(1.0, float(self.cam_zoom))
+            vw, vh = self.viewport_rect.w, self.viewport_rect.h
+            crop_w = max(160, int(round(vw / z)))
+            crop_h = max(96, int(round(vh / z)))
+            boss_cx = self.boss.x + offset[0]
+            boss_cy = self.boss.y - 4.0 + offset[1]
+            crop_x = max(0, min(vw - crop_w, int(round(boss_cx - crop_w * 0.5))))
+            crop_y = max(settings.HUD_HEIGHT, min(settings.SCREEN_HEIGHT - crop_h, int(round(boss_cy - crop_h * 0.5))))
+            crop_rect = pygame.Rect(crop_x, crop_y, crop_w, crop_h)
+            if z > 1.003:
+                zoomed = pygame.transform.scale(self._world_canvas.subsurface(crop_rect), (vw, vh))
+                surface.blit(zoomed, self.viewport_rect.topleft)
+            else:
+                surface.blit(self._world_canvas, self.viewport_rect.topleft, self.viewport_rect)
+
+            if self._pt_dim_alpha > 2.0:
+                self._pt_dim_veil.fill((8, 6, 16, min(140, int(round(self._pt_dim_alpha)))))
+                surface.blit(self._pt_dim_veil, (0, 0))
+            if self._pt_flash_alpha > 2.0:
+                fc = (255, 224, 175) if self._pt_target_phase == 2 else (240, 178, 255)
+                self._pt_flash_veil.fill((fc[0], fc[1], fc[2], min(220, int(round(self._pt_flash_alpha)))))
+                surface.blit(self._pt_flash_veil, (0, 0))
+
+            self._draw_boss_hud(surface)
+            self._draw_phase_transition_banner(surface)
+            return
+
         # 2. Normal Gameplay World Layer + Impact Hit Blur + Low-HP Vignette + Crisp HUD
         self._draw_world_layer(surface, offset)
-        self.hit_blur.draw(surface, self.viewport_rect)
-        self.low_hp_overlay.draw(surface)
+        if not is_wasted:
+            self.hit_blur.draw(surface, self.viewport_rect)
+            self.low_hp_overlay.draw(surface)
         self._draw_boss_hud(surface)
         self.player.draw_loadout_hud(surface)
         if self.player.god_mode:
@@ -1101,6 +1405,75 @@ class BossFight:
                     shadow_color=(14, 8, 16),
                 )
                 surface.blit(txt, txt.get_rect(center=(box.centerx, box.centery - 1)))
+
+    def _draw_phase_transition_world_vfx(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
+        """Render enlarged tinted boss_aura_flare_sheet, converging sparks, embers & concentric shockwaves."""
+        surface.set_clip(self.viewport_rect)
+        bx = int(round(self.boss.x)) + offset[0]
+        by = int(round(self.boss.y - 4.0)) + offset[1]
+
+        # Animated enlarged & phase-tinted boss_aura_flare_sheet centered on the General
+        flare_list = self._pt_flare_p2 if self._pt_target_phase == 2 else self._pt_flare_p3
+        f_idx = int(self._pt_timer * 12.0) % len(flare_list)
+        flare = flare_list[f_idx]
+        t1 = self.PT_ZOOM_IN_DUR
+        t2 = t1 + self.PT_PEAK_DUR
+        if self._pt_timer < t1:
+            flare_a = int(round(190.0 * (self._pt_timer / max(0.01, t1))))
+        elif self._pt_timer < t2:
+            flare_a = 235
+        else:
+            u3 = min(1.0, (self._pt_timer - t2) / max(0.01, self.PT_ZOOM_OUT_DUR))
+            flare_a = int(round(235.0 * (1.0 - u3)))
+        if flare_a > 4:
+            flare.set_alpha(max(0, min(245, flare_a)))
+            surface.blit(flare, flare.get_rect(center=(bx, by)))
+
+        # Expanding concentric shockwave rings
+        for sw in self._pt_waves:
+            r = max(2, int(round(sw[2])))
+            pygame.draw.circle(surface, sw[6], (int(round(sw[0])) + offset[0], int(round(sw[1])) + offset[1]), r, 3)
+
+        # Converging inward sparks & radial burst embers
+        for sp in self._pt_sparks:
+            pygame.draw.rect(surface, sp[4], (int(round(sp[0])) + offset[0], int(round(sp[1])) + offset[1], sp[5], sp[5]))
+
+        surface.set_clip(None)
+
+    def _build_phase_banners(self) -> dict[int, pygame.Surface]:
+        """Pre-render Phase 2 & Phase 3 transition banners once at init (zero per-frame allocations)."""
+        banners: dict[int, pygame.Surface] = {}
+        specs = {
+            2: ("PHASE 2 — BATTLE MECH ENGAGED!", settings.COLOR_AMBER),
+            3: ("PHASE 3 — OVERDRIVE MECH PROTOCOL!", settings.COLOR_VIOLET),
+        }
+        for phase_num, (title, accent) in specs.items():
+            txt = self.assets.fonts["hud"].render(title, True, accent)
+            bw, bh = txt.get_width() + 44, 42
+            panel = pygame.Surface((bw, bh), pygame.SRCALPHA)
+            draw_beveled_panel(
+                panel,
+                pygame.Rect(0, 0, bw, bh),
+                fill_color=(24, 14, 30),
+                border_color=accent,
+                highlight_color=(186, 118, 80),
+                shadow_color=(12, 8, 18),
+                corner_accents=True,
+                accent_color=settings.COLOR_CRIMSON,
+            )
+            panel.blit(txt, txt.get_rect(center=(bw // 2, bh // 2 - 1)))
+            banners[phase_num] = panel
+        return banners
+
+    def _draw_phase_transition_banner(self, surface: pygame.Surface) -> None:
+        """Render pre-baked non-intrusive phase banner fading out cleanly before combat resumes."""
+        if self._pt_banner_alpha <= 4.0:
+            return
+        panel = self._pt_banners.get(self._pt_target_phase)
+        if panel is None:
+            return
+        panel.set_alpha(min(255, int(round(self._pt_banner_alpha))))
+        surface.blit(panel, panel.get_rect(center=(settings.SCREEN_WIDTH // 2, settings.HUD_HEIGHT + 44)))
 
     def _draw_cutscene_overlay(self, surface: pygame.Surface, boss_sx: int, boss_sy: int) -> None:
         """Render in-world 9-sliced chat bubble above the boss, cinematic letterbox bars & HUD slide-in."""

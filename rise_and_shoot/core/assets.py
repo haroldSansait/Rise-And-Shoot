@@ -448,6 +448,7 @@ class AssetManager:
         self._sfx_muffle_scales: dict[str, float] = {}
         self._low_hp_muffle_active = False
         self._muffle_factor = 0.0
+        self._bgm_duck = 1.0
 
         # Root-relative BGM paths (resolved once at startup, Clean-Copy ZIP safe)
         bgm_dir = os.path.join(ASSETS_DIR, "bgm")
@@ -536,15 +537,20 @@ class AssetManager:
             return (None, 1.0)
 
     def _apply_music_volume(self) -> None:
-        """Apply current music volume * fade * low-HP duck safely to pygame.mixer.music."""
+        """Apply current music volume * fade * low-HP duck * cinematic duck safely to pygame.mixer.music."""
         if not self.mixer_ready:
             return
-        duck = 1.0 - 0.65 * self._muffle_factor
+        duck = (1.0 - 0.65 * self._muffle_factor) * self._bgm_duck
         vol = 0.0 if self.muted else max(0.0, min(1.0, self.music_volume * self._bgm_fade_level * duck))
         try:
             pygame.mixer.music.set_volume(vol)
         except pygame.error:
             pass
+
+    def set_bgm_duck(self, factor: float) -> None:
+        """Temporarily duck BGM volume (0.0..1.0) during cinematic sequences without altering user volume."""
+        self._bgm_duck = max(0.0, min(1.0, float(factor)))
+        self._apply_music_volume()
 
     def set_low_hp_muffle(self, active: bool, immediate: bool = False) -> None:
         """Enable/disable low-HP muffled BGM & SFX without altering user volume settings."""

@@ -128,6 +128,9 @@ SFX_FILES = {
     "sfx_camera_whoosh": ("sfx_camera_whoosh.wav", 0.52),
     "sfx_ending_victory": ("sfx_ending_victory.wav", 0.58),
     "sfx_cheat_unlock": ("sfx_cheat_unlock.wav", 0.50),
+    # GTA-Style Slow-Mo "WASTED" Death Sequence SFX (RPG Pixel SFX Library)
+    "sfx_wasted_slowmo": ("sfx_wasted_slowmo.wav", 0.62),
+    "sfx_wasted_sting": ("sfx_wasted_sting.wav", 0.72),
 }
 
 # ---------------------------------------------------------------------------
@@ -764,7 +767,7 @@ CREDITS_SECTIONS = [
         "Orbital Colossus — Matthew Pablo (CC-BY 3.0)",
     ]),
     ("SOUND EFFECTS (SFX)", COLOR_LIME, [
-        "RPG Pixel SFX Pack (49 cues) — Helton Yan (CC-BY 4.0)",
+        "RPG Pixel SFX Pack (51 cues) — Helton Yan (CC-BY 4.0)",
     ]),
     ("SPRITES, CUTSCENES, TILES & VFX", COLOR_VIOLET, [
         "16-bit Pixel Art, Cutscenes & VFX — Custom Art via tools/generate_assets.py (CC0)",

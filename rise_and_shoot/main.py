@@ -163,6 +163,7 @@ def main() -> None:
         from_intro: bool = False,
     ) -> None:
         nonlocal state
+        assets.set_bgm_duck(1.0)
         assets.set_low_hp_muffle(False, immediate=True)
         lobby.on_enter(
             keep_possessed=keep_possessed,
@@ -182,6 +183,7 @@ def main() -> None:
 
     def start_level(level_num: int, carry_hp: float | None = None) -> None:
         nonlocal state, current_level_num, active_level, active_boss
+        assets.set_bgm_duck(1.0)
         assets.set_low_hp_muffle(False, immediate=True)
         current_level_num = level_num
         active_level = Level(
@@ -197,6 +199,7 @@ def main() -> None:
 
     def start_boss(carry_hp: float | None = None) -> None:
         nonlocal state, active_level, active_boss, boss_elapsed_time
+        assets.set_bgm_duck(1.0)
         assets.set_low_hp_muffle(False, immediate=True)
         active_level = None
         boss_elapsed_time = 0.0
@@ -365,7 +368,16 @@ def main() -> None:
                         state = "MAIN_MENU"
 
             elif state == "PLAYING":
-                if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                if active_level is not None and active_level.is_wasted:
+                    w_act = active_level.handle_event(event)
+                    if w_act == "restart":
+                        start_level(current_level_num)
+                    elif w_act == "main_menu":
+                        assets.set_bgm_duck(1.0)
+                        assets.set_low_hp_muffle(False, immediate=True)
+                        assets.play_bgm("menu")
+                        state = "MAIN_MENU"
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                     paused_from = state
                     pause_screen.reset()
                     assets.play_sfx("ui_select")
@@ -374,11 +386,20 @@ def main() -> None:
                     active_level.handle_event(event)
 
             elif state == "BOSS_FIGHT":
-                if (
+                if active_boss is not None and active_boss.is_wasted:
+                    w_act = active_boss.handle_event(event)
+                    if w_act == "restart":
+                        start_boss()
+                    elif w_act == "main_menu":
+                        assets.set_bgm_duck(1.0)
+                        assets.set_low_hp_muffle(False, immediate=True)
+                        assets.play_bgm("menu")
+                        state = "MAIN_MENU"
+                elif (
                     event.type == pygame.KEYDOWN
                     and event.key == pygame.K_ESCAPE
                     and active_boss is not None
-                    and active_boss.sub_state != "CUTSCENE"
+                    and active_boss.sub_state not in ("CUTSCENE", "PHASE_TRANSITION")
                 ):
                     paused_from = state
                     pause_screen.reset()

@@ -360,6 +360,9 @@ class JaredianGeneral:
         self.max_hp = float(self.stats["max_hp"])
         self.hp = self.max_hp
         self.phase = 1
+        self.pending_phase: int | None = None
+        self._triggered_phases: set[int] = set()
+        self.invulnerable = False
         self.alive = True
         self.dying = False
         self.confused = False
@@ -421,15 +424,42 @@ class JaredianGeneral:
         self.rect = pygame.Rect(0, 0, size[0], size[1])
         self.rect.center = center
 
+    def apply_pending_phase_visuals(self, vfx_out: list[OneShotVFX]) -> int | None:
+        """Commit deferred phase visuals/hitbox right at the peak flash of PHASE_TRANSITION."""
+        target = self.pending_phase
+        if target is None:
+            return None
+        self.pending_phase = None
+        self.phase = target
+        prev_facing = self.animator.facing
+        if target == 2:
+            self.phase_pulse_timer = 0.65
+            self.animator = self.assets.create_animator("general_p2", default_state="idle")
+            self.animator.facing = prev_facing
+            self._upgrade_hitbox(self.stats["hitbox_mech"])
+            self.assets.play_sfx("boss_phase")
+            if len(vfx_out) < settings.MAX_ACTIVE_VFX:
+                vfx_out.append(OneShotVFX(self.rect.centerx, self.rect.centery, "defeat", self.assets))
+        elif target == 3:
+            self.phase_pulse_timer = 0.70
+            self.animator = self.assets.create_animator("general_p3", default_state="idle")
+            self.animator.facing = prev_facing
+            self._upgrade_hitbox(self.stats["hitbox_mech"])
+            self.assets.play_sfx("boss_phase")
+            if len(vfx_out) < settings.MAX_ACTIVE_VFX:
+                vfx_out.append(OneShotVFX(self.rect.centerx, self.rect.centery, "barrel_explode", self.assets))
+        return target
+
     def take_damage(self, amount: float, vfx_out: list[OneShotVFX]) -> bool:
-        """Apply damage and check phase thresholds. Never reverts phase after Groom heal."""
-        if self.dying or not self.alive:
+        """Apply damage and check phase thresholds ONCE per boundary. Never reverts after Groom heal."""
+        if self.dying or not self.alive or self.invulnerable:
             return False
 
         self.hp = max(0.0, self.hp - amount)
         self.hit_flash_timer = settings.HIT_FLASH_DURATION
 
         if self.hp <= 0.0:
+            self.pending_phase = None
             self.dying = True
             self.animator.set_state("death", force_reset=True)
             self.assets.play_sfx("barrel_explode")
@@ -438,28 +468,22 @@ class JaredianGeneral:
             return True
 
         ratio = self.hp_ratio
-        if self.phase == 1 and ratio <= 0.66:
-            self.phase = 2
-            self.phase_pulse_timer = 0.65
+        if self.phase == 1 and ratio <= 0.66 and 2 not in self._triggered_phases:
+            self._triggered_phases.add(2)
+            self.pending_phase = 2
+            self.invulnerable = True
             self.pistol_telegraph_timer = 0.0
-            prev_facing = self.animator.facing
-            self.animator = self.assets.create_animator("general_p2", default_state="idle")
-            self.animator.facing = prev_facing
-            self._upgrade_hitbox(self.stats["hitbox_mech"])
-            self.assets.play_sfx("boss_phase")
-            if len(vfx_out) < settings.MAX_ACTIVE_VFX:
-                vfx_out.append(OneShotVFX(self.rect.centerx, self.rect.centery, "defeat", self.assets))
+            self.orb_barrage_remaining = 0
+            self.dash_state = "normal"
             return True
 
-        if self.phase == 2 and ratio <= 0.33:
-            self.phase = 3
-            self.phase_pulse_timer = 0.70
-            prev_facing = self.animator.facing
-            self.animator = self.assets.create_animator("general_p3", default_state="idle")
-            self.animator.facing = prev_facing
-            self.assets.play_sfx("boss_phase")
-            if len(vfx_out) < settings.MAX_ACTIVE_VFX:
-                vfx_out.append(OneShotVFX(self.rect.centerx, self.rect.centery, "barrel_explode", self.assets))
+        if self.phase == 2 and ratio <= 0.33 and 3 not in self._triggered_phases:
+            self._triggered_phases.add(3)
+            self.pending_phase = 3
+            self.invulnerable = True
+            self.pistol_telegraph_timer = 0.0
+            self.orb_barrage_remaining = 0
+            self.dash_state = "normal"
             return True
 
         self.assets.play_sfx("enemy_hit")

@@ -5,6 +5,7 @@ Returns action strings ('resume', 'restart', 'retry', 'main_menu') to main.py
 rather than mutating global game state directly. Zero per-frame Surface/Font allocations.
 """
 
+import math
 import pygame
 
 from core import settings
@@ -198,6 +199,388 @@ class GameOverScreen(_OverlayMenu):
             veil_rgba=(42, 10, 18, 198),
             accent_color=settings.COLOR_CRIMSON,
         )
+
+
+# ---------------------------------------------------------------------------
+# Shared GTA-Style Slow-Motion "WASTED" Death Sequence Controller
+# ---------------------------------------------------------------------------
+class WastedSequence:
+    """
+    Reusable pure-Pygame GTA-style death sequence shared by Level and BossFight:
+      Phase A ("slowmo", ~1.40s): slow-motion ramp -> 0.18x, subtle camera zoom -> 1.12x,
+        smooth color drain 0.0 -> 0.85, radial vignette fade-in, sfx_wasted_slowmo + BGM duck.
+      Phase B ("impact", 0.35s): bright white impact flash (0.22s) + sfx_wasted_sting,
+        locked high-contrast B&W (desat = 1.0) + strong radial vignette, horizontal dark
+        charcoal band across vertical center with punchy crimson "WASTED" banner (1.18x -> 1.0x).
+      Phase C ("prompt"): fades in bottom-center restart / menu prompts with strict input guard
+        so keys/clicks held at the moment of death never accidentally skip the sequence.
+    """
+
+    SLOWMO_DURATION = 1.40
+    FLASH_DURATION = 0.22
+    BANNER_SCALE_DURATION = 0.22
+    PROMPT_DELAY = 0.35
+    PROMPT_FADE_DURATION = 0.35
+    ZOOM_TARGET = 1.12
+
+    def __init__(self, assets) -> None:
+        self.assets = assets
+        self.active = False
+        self.phase = "inactive"  # "inactive" | "slowmo" | "impact" | "prompt"
+        self.timer = 0.0
+        self.phase_timer = 0.0
+        self.time_scale = 1.0
+        self.desat = 0.0
+        self.zoom = 1.0
+        self.vignette_alpha = 0.0
+        self.flash_alpha = 0.0
+        self.banner_scale = 1.0
+        self.prompt_alpha = 0.0
+
+        w, h = settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT
+        self.world_surf = pygame.Surface((w, h)).convert()
+        self._gray_surf = pygame.Surface((w, h)).convert()
+        self._vignette_surf = self._build_radial_vignette(w, h)
+        self._flash_surf = pygame.Surface((w, h)).convert()
+        self._flash_surf.fill((255, 255, 255))
+        self._contrast_veil = pygame.Surface((w, h), pygame.SRCALPHA)
+        self._contrast_veil.fill((10, 12, 16, 42))
+
+        # Horizontal semi-transparent charcoal band across vertical center
+        band_h = 114
+        self._band_surf = pygame.Surface((w, band_h), pygame.SRCALPHA)
+        self._band_surf.fill((14, 16, 22, 186))
+        pygame.draw.rect(self._band_surf, (6, 8, 12, 220), (0, 0, w, 3))
+        pygame.draw.rect(self._band_surf, (6, 8, 12, 220), (0, band_h - 3, w, 3))
+
+        # Pre-rendered crisp, high-contrast crimson "WASTED" wordmark with clear letter spacing
+        self._wasted_word = self._build_wasted_wordmark()
+
+        # Pre-rendered bottom-center Phase C prompt card (well below center banner)
+        self._prompt_surf = self._build_prompt_card()
+        self._prompt_rect = self._prompt_surf.get_rect(midbottom=(w // 2, h - 24))
+
+    @staticmethod
+    def _build_wasted_wordmark() -> pygame.Surface:
+        """Render authentic 16-bit arcade pixel-art 'SKILL ISSUE' wordmark (integer 8x scale)."""
+        glyphs = {
+            "S": [
+                ".###.",
+                "#...#",
+                "#....",
+                ".###.",
+                "....#",
+                "#...#",
+                ".###.",
+            ],
+            "K": [
+                "#...#",
+                "#..#.",
+                "#.#..",
+                "##...",
+                "#.#..",
+                "#..#.",
+                "#...#",
+            ],
+            "I": [
+                ".###.",
+                "..#..",
+                "..#..",
+                "..#..",
+                "..#..",
+                "..#..",
+                ".###.",
+            ],
+            "L": [
+                "#....",
+                "#....",
+                "#....",
+                "#....",
+                "#....",
+                "#....",
+                "#####",
+            ],
+            "U": [
+                "#...#",
+                "#...#",
+                "#...#",
+                "#...#",
+                "#...#",
+                "#...#",
+                ".###.",
+            ],
+            "E": [
+                "#####",
+                "#....",
+                "#....",
+                "####.",
+                "#....",
+                "#....",
+                "#####",
+            ],
+            " ": [
+                "...",
+                "...",
+                "...",
+                "...",
+                "...",
+                "...",
+                "...",
+            ],
+        }
+        text = "SKILL ISSUE"
+        spacing = 1
+        glyph_h = 7
+        total_w = sum(len(glyphs[ch][0]) for ch in text) + spacing * (len(text) - 1)
+
+        pad = 2
+        nat_w = total_w + pad * 2
+        nat_h = glyph_h + pad * 2 + 1  # +1 for pixel drop shadow
+        native = pygame.Surface((nat_w, nat_h), pygame.SRCALPHA)
+
+        # 3-tone 16-bit crimson bevel shading per pixel row
+        row_colors = [
+            (255, 118, 126, 255),
+            (248, 72, 84, 255),
+            (232, 40, 54, 255),
+            (224, 34, 48, 255),
+            (204, 28, 42, 255),
+            (182, 22, 36, 255),
+            (156, 16, 28, 255),
+        ]
+
+        x = pad
+        for ch in text:
+            rows = glyphs[ch]
+            for ry, row_str in enumerate(rows):
+                col = row_colors[ry]
+                for rx, bit in enumerate(row_str):
+                    if bit == "#":
+                        native.set_at((x + rx, pad + ry), col)
+            x += len(rows[0]) + spacing
+
+        # Bake crisp 1px dark pixel outline + 1px drop shadow at native pixel resolution
+        outlined = pygame.Surface((nat_w, nat_h), pygame.SRCALPHA)
+        for py in range(nat_h):
+            for px in range(nat_w):
+                if native.get_at((px, py)).a > 0:
+                    if px + 1 < nat_w and py + 2 < nat_h:
+                        outlined.set_at((px + 1, py + 2), (8, 6, 10, 235))
+        for py in range(nat_h):
+            for px in range(nat_w):
+                if native.get_at((px, py)).a > 0:
+                    for ox, oy in ((-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (1, 1), (-1, 1), (1, -1)):
+                        nx, ny = px + ox, py + oy
+                        if 0 <= nx < nat_w and 0 <= ny < nat_h and native.get_at((nx, ny)).a == 0:
+                            outlined.set_at((nx, ny), (14, 10, 14, 255))
+        outlined.blit(native, (0, 0))
+
+        # Integer nearest-neighbor 8x upscale -> razor-sharp 8x8 pixel blocks (zero blur!)
+        scale = 8
+        return pygame.transform.scale(outlined, (nat_w * scale, nat_h * scale)).convert_alpha()
+
+    @staticmethod
+    def _build_radial_vignette(w: int, h: int) -> pygame.Surface:
+        """Pre-render smooth dark radial edge vignette once at init (pure Pygame, zero numpy)."""
+        lw, lh = 160, 108
+        low = pygame.Surface((lw, lh), pygame.SRCALPHA)
+        cx, cy = (lw - 1) * 0.5, (lh - 1) * 0.5
+        for y in range(lh):
+            ny = (y - cy) / cy
+            for x in range(lw):
+                nx = (x - cx) / cx
+                d = math.hypot(nx * 0.92, ny * 1.02)
+                if d > 0.52:
+                    t = min(1.0, (d - 0.52) / 0.82)
+                    alpha = int(round(242 * (t ** 1.75)))
+                    low.set_at((x, y), (4, 6, 10, min(245, alpha)))
+        return pygame.transform.smoothscale(low, (w, h)).convert_alpha()
+
+    def _build_prompt_card(self) -> pygame.Surface:
+        line1 = self.assets.fonts["hud"].render("Click anywhere to restart", True, settings.COLOR_WHITE)
+        line2 = self.assets.fonts["body"].render("Press [ESC] to go back to menu", True, settings.COLOR_TEXT_DIM)
+        pad_x, pad_y = 28, 12
+        cw = max(line1.get_width(), line2.get_width()) + pad_x * 2
+        ch = line1.get_height() + line2.get_height() + pad_y * 2 + 6
+        surf = pygame.Surface((cw, ch), pygame.SRCALPHA)
+        pygame.draw.rect(surf, (12, 14, 20, 210), (0, 0, cw, ch))
+        pygame.draw.rect(surf, (190, 48, 60, 220), (0, 0, cw, ch), 2)
+        surf.blit(line1, line1.get_rect(centerx=cw // 2, top=pad_y))
+        surf.blit(line2, line2.get_rect(centerx=cw // 2, top=pad_y + line1.get_height() + 6))
+        return surf
+
+    def reset(self) -> None:
+        self.active = False
+        self.phase = "inactive"
+        self.timer = 0.0
+        self.phase_timer = 0.0
+        self.time_scale = 1.0
+        self.desat = 0.0
+        self.zoom = 1.0
+        self.vignette_alpha = 0.0
+        self.flash_alpha = 0.0
+        self.banner_scale = 1.0
+        self.prompt_alpha = 0.0
+        self.assets.set_bgm_duck(1.0)
+
+    def trigger(self) -> None:
+        """Enter Phase A slow-mo death drop once when player HP hits 0."""
+        if self.active:
+            return
+        self.active = True
+        self.phase = "slowmo"
+        self.timer = 0.0
+        self.phase_timer = 0.0
+        self.time_scale = 0.55
+        self.desat = 0.0
+        self.zoom = 1.0
+        self.vignette_alpha = 0.0
+        self.flash_alpha = 0.0
+        self.banner_scale = 1.18
+        self.prompt_alpha = 0.0
+        self.assets.set_low_hp_muffle(False, immediate=True)
+        self.assets.set_bgm_duck(0.22)
+        self.assets.play_sfx("sfx_wasted_slowmo")
+
+    def update(self, dt: float) -> float:
+        """Advance Phase A -> B -> C timers and return effective slow-mo simulation dt."""
+        if not self.active:
+            return dt
+
+        self.timer += dt
+        self.phase_timer += dt
+
+        if self.phase == "slowmo":
+            u = min(1.0, self.phase_timer / max(0.01, self.SLOWMO_DURATION))
+            ease_out = 1.0 - (1.0 - u) ** 2
+            ease_cubic = 1.0 - (1.0 - u) ** 3
+            self.time_scale = 0.55 + (0.18 - 0.55) * ease_out
+            self.zoom = 1.0 + (self.ZOOM_TARGET - 1.0) * ease_cubic
+            self.desat = 0.85 * u
+            self.vignette_alpha = 165.0 * u
+            self.assets.set_bgm_duck(0.22 - 0.14 * u)
+
+            if self.phase_timer >= self.SLOWMO_DURATION:
+                self.phase = "impact"
+                self.phase_timer = 0.0
+                self.time_scale = 0.04
+                self.zoom = self.ZOOM_TARGET
+                self.desat = 1.0
+                self.vignette_alpha = 235.0
+                self.flash_alpha = 235.0
+                self.banner_scale = 1.18
+                self.assets.set_bgm_duck(0.05)
+                self.assets.play_sfx("sfx_wasted_sting")
+
+        elif self.phase == "impact":
+            self.time_scale = 0.04
+            self.zoom = self.ZOOM_TARGET
+            self.desat = 1.0
+            self.vignette_alpha = 235.0
+            flash_u = min(1.0, self.phase_timer / max(0.01, self.FLASH_DURATION))
+            self.flash_alpha = 235.0 * ((1.0 - flash_u) ** 1.6)
+            sc_u = min(1.0, self.phase_timer / max(0.01, self.BANNER_SCALE_DURATION))
+            self.banner_scale = 1.18 + (1.0 - 1.18) * (1.0 - (1.0 - sc_u) ** 3)
+
+            if self.phase_timer >= self.PROMPT_DELAY:
+                self.phase = "prompt"
+                self.phase_timer = 0.0
+                self.flash_alpha = 0.0
+                self.banner_scale = 1.0
+                self.time_scale = 0.02
+
+        elif self.phase == "prompt":
+            self.time_scale = 0.02
+            self.zoom = self.ZOOM_TARGET
+            self.desat = 1.0
+            self.vignette_alpha = 235.0
+            self.flash_alpha = 0.0
+            self.banner_scale = 1.0
+            self.prompt_alpha = min(255.0, (self.phase_timer / max(0.01, self.PROMPT_FADE_DURATION)) * 255.0)
+
+        return dt * self.time_scale
+
+    def handle_event(self, event: pygame.event.Event) -> str | None:
+        """Strict input guard: ignores clicks/keys until Phase C prompts are active."""
+        if not self.active or self.phase != "prompt":
+            return None
+        if event.type == pygame.MOUSEBUTTONDOWN:
+            self.assets.play_sfx("ui_select")
+            self.assets.set_bgm_duck(1.0)
+            return "restart"
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            self.assets.play_sfx("ui_select")
+            self.assets.set_bgm_duck(1.0)
+            return "main_menu"
+        return None
+
+    def draw_composite(
+        self,
+        dest_surface: pygame.Surface,
+        focus_screen_pos: tuple[float, float],
+        viewport_rect: pygame.Rect,
+    ) -> None:
+        """
+        Composite `self.world_surf` onto `dest_surface` with clamped zoom on `viewport_rect`,
+        smooth pure-Pygame grayscale desaturation, radial vignette, flash, WASTED band & prompts.
+        """
+        # 1. Blit world (with gentle clamped zoom over playfield viewport, zero black gaps)
+        dest_surface.blit(self.world_surf, (0, 0))
+        z = max(1.0, float(self.zoom))
+        if z > 1.002:
+            vw, vh = viewport_rect.w, viewport_rect.h
+            crop_w = max(160, int(round(vw / z)))
+            crop_h = max(96, int(round(vh / z)))
+            fx, fy = focus_screen_pos
+            crop_x = int(round(fx - crop_w * 0.5))
+            crop_y = int(round(fy - crop_h * 0.5))
+            crop_x = max(viewport_rect.left, min(viewport_rect.right - crop_w, crop_x))
+            crop_y = max(viewport_rect.top, min(viewport_rect.bottom - crop_h, crop_y))
+            crop_rect = pygame.Rect(crop_x, crop_y, crop_w, crop_h)
+            zoomed = pygame.transform.scale(self.world_surf.subsurface(crop_rect), (vw, vh))
+            dest_surface.blit(zoomed, viewport_rect.topleft)
+
+        # 2. Smooth grayscale desaturation (pure Pygame, zero numpy)
+        if self.desat > 0.01:
+            if hasattr(pygame.transform, "grayscale"):
+                pygame.transform.grayscale(dest_surface, self._gray_surf)
+                a = min(255, int(round(self.desat * 255.0)))
+                self._gray_surf.set_alpha(a)
+                dest_surface.blit(self._gray_surf, (0, 0))
+                if self.desat >= 0.99:
+                    dest_surface.blit(self._contrast_veil, (0, 0))
+            else:
+                self._contrast_veil.set_alpha(int(round(self.desat * 150.0)))
+                dest_surface.blit(self._contrast_veil, (0, 0))
+
+        # 3. Radial dark vignette around screen edges
+        if self.vignette_alpha > 2.0:
+            self._vignette_surf.set_alpha(min(255, int(round(self.vignette_alpha))))
+            dest_surface.blit(self._vignette_surf, (0, 0))
+
+        # 4. Impact flash (Phase B peak)
+        if self.flash_alpha > 2.0:
+            self._flash_surf.set_alpha(min(255, int(round(self.flash_alpha))))
+            dest_surface.blit(self._flash_surf, (0, 0))
+
+        # 5. Center dark charcoal band + bold crimson "WASTED" wordmark (Phase B & C)
+        if self.phase in ("impact", "prompt"):
+            cx = settings.SCREEN_WIDTH // 2
+            cy = settings.SCREEN_HEIGHT // 2
+            dest_surface.blit(self._band_surf, self._band_surf.get_rect(center=(cx, cy)))
+
+            if abs(self.banner_scale - 1.0) > 0.005:
+                sw = max(16, int(round(self._wasted_word.get_width() * self.banner_scale)))
+                sh = max(16, int(round(self._wasted_word.get_height() * self.banner_scale)))
+                word_img = pygame.transform.scale(self._wasted_word, (sw, sh))
+            else:
+                word_img = self._wasted_word
+            dest_surface.blit(word_img, word_img.get_rect(center=(cx, cy)))
+
+        # 6. Bottom-center Phase C prompts (well below center WASTED band, never overlapping)
+        if self.phase == "prompt" and self.prompt_alpha > 2.0:
+            self._prompt_surf.set_alpha(min(255, int(round(self.prompt_alpha))))
+            dest_surface.blit(self._prompt_surf, self._prompt_rect)
 
 
 class VictoryScreen:
@@ -708,17 +1091,37 @@ class CreditsScreen:
 
         cx = settings.SCREEN_WIDTH // 2
         cy = settings.SCREEN_HEIGHT // 2
-        self._panel_rect = pygame.Rect(0, 0, 680, 500)
+        self._panel_rect = pygame.Rect(0, 0, 760, 520)
         self._panel_rect.center = (cx, cy)
         self._content_rect = pygame.Rect(
             self._panel_rect.x + 22,
-            self._panel_rect.y + 76,
+            self._panel_rect.y + 74,
             self._panel_rect.w - 44,
-            self._panel_rect.h - 156,
+            self._panel_rect.h - 178,
         )
-        self._back_rect = pygame.Rect(0, 0, 240, 44)
-        self._back_rect.center = (cx, self._panel_rect.bottom - 44)
+        self._back_rect = pygame.Rect(0, 0, 240, 42)
+        self._back_rect.center = (cx, self._panel_rect.bottom - 58)
         self._back_hovered = False
+
+    @staticmethod
+    def _wrap_line(font: pygame.font.Font, text: str, max_w: int) -> list[str]:
+        """Word-wrap any credit line that exceeds the inner content box width."""
+        if font.size(text)[0] <= max_w:
+            return [text]
+        words = text.split()
+        lines: list[str] = []
+        curr = ""
+        for w in words:
+            cand = f"{curr} {w}".strip()
+            if font.size(cand)[0] <= max_w:
+                curr = cand
+            else:
+                if curr:
+                    lines.append(curr)
+                curr = w
+        if curr:
+            lines.append(curr)
+        return lines or [""]
 
     def reset(self) -> None:
         self.timer = 0.0
@@ -777,15 +1180,18 @@ class CreditsScreen:
         surface.set_clip(self._content_rect)
 
         y = self._content_rect.y + 16 - int(round(self.scroll_y))
+        max_line_w = self._content_rect.w - 36  # >= 18px horizontal padding on both sides
+        body_font = self.assets.fonts["body"]
         for heading, color, lines in self.SECTIONS:
             h_surf = self.assets.fonts["hud"].render(heading, True, color)
             surface.blit(h_surf, h_surf.get_rect(center=(cx, y + 8)))
-            pygame.draw.line(surface, color, (cx - 180, y + 22), (cx + 180, y + 22), 1)
+            pygame.draw.line(surface, color, (cx - 190, y + 22), (cx + 190, y + 22), 1)
             y += 32
             for line in lines:
-                l_surf = self.assets.fonts["body"].render(line, True, settings.COLOR_WHITE)
-                surface.blit(l_surf, l_surf.get_rect(center=(cx, y + 6)))
-                y += 22
+                for wrapped in self._wrap_line(body_font, line, max_line_w):
+                    l_surf = body_font.render(wrapped, True, settings.COLOR_WHITE)
+                    surface.blit(l_surf, l_surf.get_rect(center=(cx, y + 6)))
+                    y += 22
             y += 14
 
         total_h = (y + int(round(self.scroll_y))) - self._content_rect.y
@@ -808,7 +1214,7 @@ class CreditsScreen:
             True,
             settings.COLOR_TEXT_DIM,
         )
-        surface.blit(hint, hint.get_rect(center=(cx, panel.bottom - 12)))
+        surface.blit(hint, hint.get_rect(center=(cx, panel.bottom - 14)))
 
 
 # ---------------------------------------------------------------------------
