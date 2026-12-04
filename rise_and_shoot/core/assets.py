@@ -348,8 +348,9 @@ class AssetManager:
 
         # 6. Pre-cached grounded shadow ellipses & soft portal lighting (zero per-frame Surface allocation)
         portal_glow_sheet = load_image("", "portal_glow.png", alpha=True)
+        portal_count = max(1, portal_glow_sheet.get_width() // 112)
         self.portal_glow_frames: list[pygame.Surface] = slice_row(
-            portal_glow_sheet, 0, 112, 112, 4, scale=1, with_flash=False
+            portal_glow_sheet, 0, 112, 112, portal_count, scale=1, with_flash=False
         )["right"]
         self.portal_glow_lobby_frames: list[pygame.Surface] = [
             pygame.transform.smoothscale(f, (156, 156)).convert_alpha()
@@ -357,10 +358,74 @@ class AssetManager:
         ]
 
         self.shadows = {
-            "small": self._make_shadow(34, 14),
-            "medium": self._make_shadow(52, 20),
-            "large": self._make_shadow(76, 26),
+            "small": load_image("vfx", "shadow_small.png", alpha=True),
+            "medium": load_image("vfx", "shadow_medium.png", alpha=True),
+            "large": load_image("vfx", "shadow_large.png", alpha=True),
+            "boss": load_image("vfx", "shadow_boss.png", alpha=True),
         }
+
+        # Pre-baked architectural wall drop shadows (southern overhang + subtle eastern rim)
+        self.wall_shadow_south = self._make_wall_shadow_south(settings.TILE_SIZE, 14)
+        self.wall_shadow_east = self._make_wall_shadow_east(8, settings.TILE_SIZE)
+
+        # 6b. Duration-Matched 10-Column Grid Cutscene Sheets, Vessel Close-Ups & Per-Vessel Endings
+        def _slice_cutscene_grid(sheet_key: str, scale: int) -> list[pygame.Surface]:
+            meta = settings.CUTSCENE_SHEETS[sheet_key]
+            alpha = bool(meta["alpha"])
+            sheet = load_image("cutscene", meta["filename"], alpha=alpha)
+            fw = int(meta["frame_w"])
+            fh = int(meta["frame_h"])
+            num_frames = int(meta["num_frames"])
+            cols = int(meta["cols"])
+            frames: list[pygame.Surface] = []
+            for idx in range(num_frames):
+                col = idx % cols
+                row = idx // cols
+                raw = sheet.subsurface(pygame.Rect(col * fw, row * fh, fw, fh))
+                scaled = pygame.transform.scale(raw, (fw * scale, fh * scale))
+                frames.append(scaled.convert_alpha() if alpha else scaled.convert())
+            return frames
+
+        self.cutscene = {
+            "space_frames": _slice_cutscene_grid("space", scale=4),
+            "breach_frames": _slice_cutscene_grid("breach", scale=4),
+            "hero_fall_frames": _slice_cutscene_grid("hero_fall", scale=3),
+            "lobby_frames": _slice_cutscene_grid("lobby", scale=4),
+            "vessel_closeups": {
+                cid: _slice_cutscene_grid(f"vessel_{cid}", scale=4)
+                for cid in ("harold", "mj", "bai", "dale")
+            },
+            "endings": {
+                cid: [
+                    _slice_cutscene_grid(f"ending_{cid}_1", scale=4),
+                    _slice_cutscene_grid(f"ending_{cid}_2", scale=4),
+                ]
+                for cid in ("harold", "mj", "bai", "dale")
+            },
+            "chat_bubble_panel": load_image("cutscene", "chat_bubble_panel.png", alpha=True),
+            "chat_bubble_tail": pygame.transform.scale(
+                load_image("cutscene", "chat_bubble_tail.png", alpha=True), (32, 24)
+            ).convert_alpha(),
+        }
+
+        # 10-frame animated volumetric smoke, boss aura flare, and vessel indicator arrow sheets
+        smoke_sheet = load_image("vfx", "smoke_plume_sheet.png", alpha=True)
+        self.smoke_plume_frames: list[pygame.Surface] = slice_row(
+            smoke_sheet, 0, 96, 64, 10, scale=2, with_flash=False
+        )["right"]
+        self.smoke_plumes: list[pygame.Surface] = self.smoke_plume_frames
+
+        flare_sheet = load_image("vfx", "boss_aura_flare_sheet.png", alpha=True)
+        self.boss_aura_flare_frames: list[pygame.Surface] = slice_row(
+            flare_sheet, 0, 96, 96, 10, scale=2, with_flash=False
+        )["right"]
+        self.boss_aura_flare: pygame.Surface = self.boss_aura_flare_frames[0]
+
+        arrow_sheet = load_image("vfx", "vessel_indicator_arrow_sheet.png", alpha=True)
+        self.vessel_indicator_arrow_frames: list[pygame.Surface] = slice_row(
+            arrow_sheet, 0, 16, 16, 10, scale=2, with_flash=False
+        )["right"]
+        self.vessel_indicator_arrow: pygame.Surface = self.vessel_indicator_arrow_frames[0]
 
         # 7. Pre-cached UI fonts
         self.fonts = {
@@ -753,6 +818,28 @@ class AssetManager:
         surf = pygame.Surface((width, height), pygame.SRCALPHA)
         pygame.draw.ellipse(surf, (10, 12, 20, 115), (0, 0, width, height))
         return surf
+
+    @staticmethod
+    def _make_wall_shadow_south(width: int, height: int) -> pygame.Surface:
+        """Stepped translucent drop shadow cast southward from walls onto walkable floor."""
+        surf = pygame.Surface((width, height), pygame.SRCALPHA)
+        for y in range(height):
+            t = 1.0 - (y / float(max(1, height)))
+            alpha = int(round(108 * (t * t)))
+            if alpha > 0:
+                pygame.draw.line(surf, (8, 10, 18, alpha), (0, y), (width - 1, y))
+        return surf.convert_alpha()
+
+    @staticmethod
+    def _make_wall_shadow_east(width: int, height: int) -> pygame.Surface:
+        """Subtle translucent shadow strip cast eastward from vertical wall faces."""
+        surf = pygame.Surface((width, height), pygame.SRCALPHA)
+        for x in range(width):
+            t = 1.0 - (x / float(max(1, width)))
+            alpha = int(round(62 * (t * t)))
+            if alpha > 0:
+                pygame.draw.line(surf, (8, 10, 18, alpha), (x, 0), (x, height - 1))
+        return surf.convert_alpha()
 
     def create_animator(self, entity_key: str, default_state: str = "idle") -> SpriteAnimator:
         """Return a fresh SpriteAnimator backed by pre-cached frames."""

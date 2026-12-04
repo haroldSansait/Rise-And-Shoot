@@ -56,6 +56,21 @@ SFX_SELECTION = {
     "boss_groom.wav": "MAGSpel_CAST-High Powering Up_HY_PC-001.wav",
     "boss_talk.wav": "DSGNTonl_INTERFACE-Tonal Click_HY_PC-001.wav",
     "mask_pickup.wav": "MAGAngl_BUFF-Buff Pickup_HY_PC-001.wav",
+    # Stage 7 Cutscene, Boss Intro, Ending & Cheats UI SFX (14 cues from RPG_Pixel_SFX)
+    "sfx_alarm_klaxon.wav": "DSGNSynth_BUFF-Mecha Barrier Fail_HY_PC-001.wav",
+    "sfx_hull_explosion.wav": "DSGNImpt_EXPLOSION-Mecha Core Damage_HY_PC-001.wav",
+    "sfx_plasma_fire.wav": "DSGNMisc_PROJECTILE-Laser Bursts_HY_PC-001.wav",
+    "sfx_hero_fall.wav": "DSGNMisc_SKILL IMPACT-Dramatic Finish_HY_PC-001.wav",
+    "sfx_ghost_awaken.wav": "MAGAngl_BUFF-Shimmering Winds_HY_PC-001.wav",
+    "sfx_pod_powerup.wav": "DSGNSynth_BUFF-Mecha Lock In_HY_PC-001.wav",
+    "sfx_narrator_blip.wav": "UIGlitch_USABLE-Glassy Click_HY_PC-001.wav",
+    "sfx_boss_footstep.wav": "FEETMisc_STEP-Boots on Metal_HY_PC-001.wav",
+    "sfx_dialogue_blip.wav": "UIClick_INTERFACE-Strong Click 2_HY_PC-001.wav",
+    "sfx_boss_sting.wav": "DSGNImpt_EXPLOSION-Bass Hit_HY_PC-001.wav",
+    "sfx_boss_shockwave.wav": "DSGNImpt_EXPLOSION-Mecha Manablast_HY_PC-001.wav",
+    "sfx_camera_whoosh.wav": "WHSH_MOVEMENT-Mecha Ship Passby_HY_PC-001.wav",
+    "sfx_ending_victory.wav": "DSGNSynth_BUFF-Invigoration_HY_PC-001.wav",
+    "sfx_cheat_unlock.wav": "DSGNTonl_USABLE-Scifi Select_HY_PC-001.wav",
 }
 
 

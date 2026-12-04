@@ -105,6 +105,10 @@ class MainMenu:
             r.center = (cx, start_y + idx * gap)
             self._button_rects.append(r)
 
+        # Sleek bottom-right CHEATS pill button (keeps Up/Down navigation on the 6 core options intact)
+        self._cheats_rect = pygame.Rect(settings.SCREEN_WIDTH - 168, settings.SCREEN_HEIGHT - 94, 138, 36)
+        self._cheats_hovered = False
+
     def set_character(self, char_id: str) -> None:
         if char_id in settings.CHARACTER_CONFIGS and char_id != self.showcase_char:
             self.showcase_char = char_id
@@ -122,10 +126,14 @@ class MainMenu:
             elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
                 self.assets.play_sfx("ui_select")
                 return self.OPTIONS[self.selected_index][1]
+            elif event.key == pygame.K_c:
+                self.assets.play_sfx("ui_select")
+                return "cheats"
             elif event.key == pygame.K_ESCAPE:
                 return "quit"
 
         elif event.type == pygame.MOUSEMOTION:
+            self._cheats_hovered = self._cheats_rect.inflate(8, 4).collidepoint(event.pos)
             for idx, rect in enumerate(self._button_rects):
                 if rect.inflate(16, 6).collidepoint(event.pos):
                     if self.selected_index != idx:
@@ -134,6 +142,9 @@ class MainMenu:
                     break
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            if self._cheats_rect.inflate(8, 4).collidepoint(event.pos):
+                self.assets.play_sfx("ui_select")
+                return "cheats"
             for idx, rect in enumerate(self._button_rects):
                 if rect.inflate(16, 6).collidepoint(event.pos):
                     self.selected_index = idx
@@ -216,6 +227,22 @@ class MainMenu:
                 accent_color=settings.COLOR_CYAN,
             )
 
+        # 3b. Accessible CHEATS button (bottom-right pill above control bar)
+        draw_beveled_panel(
+            surface,
+            self._cheats_rect,
+            fill_color=(48, 34, 24) if self._cheats_hovered else (30, 26, 40),
+            border_color=settings.COLOR_AMBER if self._cheats_hovered else (186, 134, 52),
+            highlight_color=(214, 162, 82) if self._cheats_hovered else settings.COLOR_BEVEL_LIGHT,
+            shadow_color=(14, 12, 20),
+            corner_accents=self._cheats_hovered,
+            accent_color=settings.COLOR_AMBER,
+        )
+        c_lbl = self.assets.fonts["small"].render(
+            "[C] CHEATS", True, settings.COLOR_AMBER if self._cheats_hovered else settings.COLOR_WHITE
+        )
+        surface.blit(c_lbl, c_lbl.get_rect(center=self._cheats_rect.center))
+
         # 4. Clean Beveled Bottom Control Bar
         bar_rect = pygame.Rect(30, settings.SCREEN_HEIGHT - 46, settings.SCREEN_WIDTH - 60, 32)
         draw_beveled_panel(
@@ -276,6 +303,8 @@ class LevelSelect:
 
         self._back_rect = pygame.Rect(28, 24, 130, 36)
         self._back_hovered = False
+        self._cheats_rect = pygame.Rect(28, 68, 130, 32)
+        self._cheats_hovered = False
         self._lobby_rect = pygame.Rect(settings.SCREEN_WIDTH - 216, 24, 188, 36)
         self._lobby_hovered = False
 
@@ -285,6 +314,7 @@ class LevelSelect:
         self.shake_slot = -1
         self.shake_timer = 0.0
         self._back_hovered = False
+        self._cheats_hovered = False
         self._lobby_hovered = False
 
     def _activate_slot(self, slot: int, progression) -> tuple[str, int | None] | None:
@@ -311,6 +341,9 @@ class LevelSelect:
             if event.key == pygame.K_l:
                 self.assets.play_sfx("ui_select")
                 return ("lobby", None)
+            if event.key == pygame.K_c:
+                self.assets.play_sfx("ui_select")
+                return ("cheats", None)
 
             prev = self.selected_index
             if event.key in (pygame.K_RIGHT, pygame.K_d):
@@ -341,6 +374,7 @@ class LevelSelect:
 
         elif event.type == pygame.MOUSEMOTION:
             self._back_hovered = self._back_rect.collidepoint(event.pos)
+            self._cheats_hovered = self._cheats_rect.collidepoint(event.pos)
             self._lobby_hovered = self._lobby_rect.collidepoint(event.pos)
             for idx, rect in enumerate(self._card_rects):
                 if rect.collidepoint(event.pos):
@@ -353,6 +387,9 @@ class LevelSelect:
             if self._back_rect.collidepoint(event.pos):
                 self.assets.play_sfx("ui_select")
                 return ("back", None)
+            if self._cheats_rect.collidepoint(event.pos):
+                self.assets.play_sfx("ui_select")
+                return ("cheats", None)
             if self._lobby_rect.collidepoint(event.pos):
                 self.assets.play_sfx("ui_select")
                 return ("lobby", None)
@@ -396,6 +433,20 @@ class LevelSelect:
         )
         back_lbl = self.assets.fonts["small"].render("< [ESC] BACK", True, settings.COLOR_WHITE if self._back_hovered else settings.COLOR_TEXT_DIM)
         surface.blit(back_lbl, back_lbl.get_rect(center=self._back_rect.center))
+
+        # Clickable beveled CHEATS button below Back (top-left)
+        draw_beveled_panel(
+            surface,
+            self._cheats_rect,
+            fill_color=(48, 34, 24) if self._cheats_hovered else (30, 26, 40),
+            border_color=settings.COLOR_AMBER if self._cheats_hovered else (176, 128, 52),
+            highlight_color=(214, 162, 82) if self._cheats_hovered else settings.COLOR_BEVEL_LIGHT,
+            shadow_color=(14, 12, 20),
+        )
+        ch_lbl = self.assets.fonts["small"].render(
+            "[C] CHEATS", True, settings.COLOR_AMBER if self._cheats_hovered else settings.COLOR_WHITE
+        )
+        surface.blit(ch_lbl, ch_lbl.get_rect(center=self._cheats_rect.center))
 
         # Clickable beveled Lobby / Change Vessel button (top-right)
         draw_beveled_panel(

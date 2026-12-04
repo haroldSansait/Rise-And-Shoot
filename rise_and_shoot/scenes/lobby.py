@@ -12,6 +12,12 @@ import math
 import pygame
 
 from core import settings
+from core.effects import (
+    MotionTrail,
+    compute_wall_drop_shadows,
+    draw_contact_shadow,
+    draw_wall_drop_shadows,
+)
 from ui.widgets import draw_beveled_panel, draw_corner_brackets, draw_hud_plate
 
 
@@ -61,7 +67,7 @@ class LobbyVessel:
             pygame.draw.ellipse(surface, self.cfg["accent"], ring_r, 2)
 
         shadow = self.assets.shadows["small"]
-        surface.blit(shadow, shadow.get_rect(center=(self.rect.centerx, self.rect.bottom + 1)))
+        draw_contact_shadow(surface, shadow, self.rect.centerx, self.rect.bottom + 2, scale=1.08)
 
         img = self.animator.get_image()
         surface.blit(img, img.get_rect(midbottom=(self.rect.centerx, self.rect.bottom + 4)))
@@ -79,8 +85,10 @@ class Lobby:
     """Interactive Soul Knight Sanctuary Lobby with Ghost possession & Sector Portal."""
 
     INTERACT_RADIUS = 88.0
+    INTRO_ZOOM_START = 1.9
+    INTRO_ZOOM_DURATION = 1.4
 
-    def __init__(self, assets) -> None:
+    def __init__(self, assets, from_intro: bool = False) -> None:
         self.assets = assets
         self.playfield = pygame.Rect(
             0,
@@ -101,6 +109,7 @@ class Lobby:
         self.trophy_rect: pygame.Rect | None = None
         self.ghost_spawn = (settings.SCREEN_WIDTH / 2.0, settings.HUD_HEIGHT + settings.TILE_SIZE * 9.5)
         self._parse_lobby_grid()
+        self._wall_shadows_south, self._wall_shadows_east = compute_wall_drop_shadows(settings.LOBBY_GRID)
 
         # Ornate 96x96 Sector Portal at top-center of sanctuary
         self.portal_center = (settings.SCREEN_WIDTH // 2, settings.HUD_HEIGHT + settings.TILE_SIZE * 2)
@@ -125,6 +134,22 @@ class Lobby:
         self.body_anim = assets.create_animator("harold", default_state="idle")
         self.weapon_slot = 0
         self.aim_angle = 0.0
+        self.motion_trail = MotionTrail(max_ghosts=6)
+
+        # Post-cutscene "Choose any vessel you want" indicator, smooth zoom-out & entry cross-fade
+        self.vessel_indicator_active = False
+        self.vessel_indicator_alpha = 0.0
+        self.intro_zoom_active = False
+        self.intro_zoom_timer = 0.0
+        self.cam_zoom = 1.0
+        self.controls_locked = False
+        self._hud_alpha = 255.0
+        self._entry_fade_timer = 0.0
+        self._world_canvas = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT)).convert()
+        self._hud_surface = pygame.Surface((settings.SCREEN_WIDTH, settings.HUD_HEIGHT), pygame.SRCALPHA)
+        self._entry_fade_surf = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT)).convert()
+        self._entry_fade_surf.fill((8, 10, 18))
+        self._vessel_banner_surf = self._build_vessel_banner()
 
         # Possession transition animation state
         self.seq_state: str | None = None  # None, "dive", "ignite"
@@ -149,6 +174,9 @@ class Lobby:
 
         # Pre-allocated pulse veil
         self._pulse_veil = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), pygame.SRCALPHA)
+
+        if from_intro:
+            self.on_enter(keep_possessed=None, show_vessel_indicator=True, fade_in=True, from_intro=True)
 
     def _parse_lobby_grid(self) -> None:
         ts = settings.TILE_SIZE
@@ -227,13 +255,54 @@ class Lobby:
                     self.carpet_tiles.append((rect.x, rect.y, key))
             self.floor_grid.append(row_chars)
 
-    def on_enter(self, keep_possessed: str | None = None) -> None:
-        """Called when entering the Lobby from Main Menu or Level Select."""
+    def _build_vessel_banner(self) -> pygame.Surface:
+        """Pre-render sleek compact single-line bottom-center vessel prompt banner."""
+        w, h = 580, 32
+        surf = pygame.Surface((w, h), pygame.SRCALPHA)
+        panel = pygame.Rect(2, 2, w - 4, h - 4)
+        draw_beveled_panel(
+            surf,
+            panel,
+            fill_color=(16, 22, 38),
+            border_color=settings.COLOR_CYAN,
+            highlight_color=(96, 168, 214),
+            shadow_color=(10, 14, 24),
+            corner_accents=True,
+            accent_color=settings.COLOR_AMBER,
+        )
+        t1 = self.assets.fonts["hud"].render("Choose any vessel you want", True, settings.COLOR_AMBER)
+        sep = self.assets.fonts["small"].render("  —  ", True, settings.COLOR_TEXT_DIM)
+        t2 = self.assets.fonts["small"].render("Walk to a pod & press [E] to possess", True, settings.COLOR_CYAN)
+        total_w = t1.get_width() + sep.get_width() + t2.get_width()
+        x = (w - total_w) // 2
+        cy = h // 2
+        surf.blit(t1, t1.get_rect(midleft=(x, cy - 1)))
+        x += t1.get_width()
+        surf.blit(sep, sep.get_rect(midleft=(x, cy)))
+        x += sep.get_width()
+        surf.blit(t2, t2.get_rect(midleft=(x, cy)))
+        return surf
+
+    @property
+    def vessel_banner_rect(self) -> pygame.Rect:
+        """Screen rect of the bottom-center vessel prompt banner (never overlaps pods/tooltips)."""
+        return self._vessel_banner_surf.get_rect(midbottom=(settings.SCREEN_WIDTH // 2, settings.SCREEN_HEIGHT - 10))
+
+    def on_enter(
+        self,
+        keep_possessed: str | None = None,
+        show_vessel_indicator: bool = False,
+        fade_in: bool = False,
+        from_intro: bool = False,
+    ) -> None:
+        """Called when entering the Lobby from Main Menu, Intro Cutscene, or Level Select."""
         self.seq_state = None
         self.seq_target_id = None
         self.portal_warn_cd = 0.0
         self.toast_text = ""
         self.toast_timer = 0.0
+        self.motion_trail.clear()
+        self._entry_fade_timer = 0.55 if (fade_in or from_intro) else 0.0
 
         for v in self.vessels.values():
             v.reset_dormant()
@@ -246,12 +315,45 @@ class Lobby:
             # Spawn safely below the portal so entering doesn't immediately re-trigger it
             self.x = settings.SCREEN_WIDTH / 2.0
             self.y = settings.HUD_HEIGHT + settings.TILE_SIZE * 4.8
+            self.vessel_indicator_active = False
+            self.vessel_indicator_alpha = 0.0
+            self.intro_zoom_active = False
+            self.intro_zoom_timer = 0.0
+            self.cam_zoom = 1.0
+            self.controls_locked = False
+            self._hud_alpha = 255.0
         else:
             self.possessed_char = None
             self.x, self.y = self.ghost_spawn
             self.ghost_anim.set_state("float_idle", force_reset=True)
+            self.vessel_indicator_active = bool(show_vessel_indicator or from_intro)
+            if from_intro:
+                self.intro_zoom_active = True
+                self.intro_zoom_timer = 0.0
+                self.cam_zoom = self.INTRO_ZOOM_START
+                self.controls_locked = True
+                self._hud_alpha = 0.0
+                self.vessel_indicator_alpha = 0.0
+            else:
+                self.intro_zoom_active = False
+                self.intro_zoom_timer = 0.0
+                self.cam_zoom = 1.0
+                self.controls_locked = False
+                self._hud_alpha = 255.0
+                self.vessel_indicator_alpha = 255.0 if self.vessel_indicator_active else 0.0
 
         self.rect.center = (int(self.x), int(self.y))
+
+    def snap_intro_zoom(self) -> None:
+        """Immediately complete the arrival zoom-out reveal and unlock player movement."""
+        self.intro_zoom_active = False
+        self.intro_zoom_timer = self.INTRO_ZOOM_DURATION
+        self.cam_zoom = 1.0
+        self.controls_locked = False
+        self._entry_fade_timer = 0.0
+        self._hud_alpha = 255.0
+        if self.vessel_indicator_active:
+            self.vessel_indicator_alpha = 255.0
 
     def _begin_possession(self, target_id: str) -> None:
         """Start the Ghost dive -> eyes_ignite possession sequence on target_id."""
@@ -296,6 +398,11 @@ class Lobby:
     # -----------------------------------------------------------------------
     def handle_event(self, event: pygame.event.Event) -> tuple[str, str | None] | None:
         """Process one-time Lobby interactions. Returns ('back', None) or None."""
+        if self.intro_zoom_active:
+            if event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_ESCAPE):
+                self.snap_intro_zoom()
+            return None
+
         if event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 self.assets.play_sfx("ui_select")
@@ -341,6 +448,19 @@ class Lobby:
     ) -> tuple[str, str | None] | None:
         """Advance Lobby simulation. Returns ('enter_level_select', char_id) on portal entry."""
         self.timer += dt
+        self.motion_trail.update(dt)
+        if self._entry_fade_timer > 0.0:
+            self._entry_fade_timer = max(0.0, self._entry_fade_timer - dt)
+        if self.vessel_indicator_active and self.possessed_char is None and self.seq_state is None:
+            if self.nearby_vessel is not None:
+                # Auto-hide banner cleanly while inspecting any vessel detail card
+                self.vessel_indicator_alpha = max(0.0, self.vessel_indicator_alpha - dt * 900.0)
+            else:
+                self.vessel_indicator_alpha = min(255.0, self.vessel_indicator_alpha + dt * 520.0)
+        elif self.vessel_indicator_alpha > 0.0:
+            self.vessel_indicator_alpha = max(0.0, self.vessel_indicator_alpha - dt * 560.0)
+            if self.vessel_indicator_alpha <= 0.0:
+                self.vessel_indicator_active = False
         if self.toast_timer > 0.0:
             self.toast_timer = max(0.0, self.toast_timer - dt)
             if self.toast_timer == 0.0:
@@ -352,6 +472,27 @@ class Lobby:
 
         for vessel in self.vessels.values():
             vessel.update(dt)
+
+        # Cinematic Arrival Zoom-Out from Opening Cutscene (1.9x -> 1.0x over 1.4s, cubic ease-out)
+        if self.intro_zoom_active:
+            self.intro_zoom_timer += dt
+            t = min(1.0, self.intro_zoom_timer / max(0.01, self.INTRO_ZOOM_DURATION))
+            ease = 1.0 - (1.0 - t) ** 3
+            self.cam_zoom = self.INTRO_ZOOM_START + (1.0 - self.INTRO_ZOOM_START) * ease
+            ui_fade = max(0.0, min(1.0, (t - 0.55) / 0.45))
+            self._hud_alpha = ui_fade * 255.0
+            if self.vessel_indicator_active:
+                self.vessel_indicator_alpha = ui_fade * 255.0
+            self.ghost_anim.set_state("float_idle")
+            self.ghost_anim.update(dt)
+            if t >= 1.0:
+                self.cam_zoom = 1.0
+                self.intro_zoom_active = False
+                self.controls_locked = False
+                self._hud_alpha = 255.0
+                if self.vessel_indicator_active:
+                    self.vessel_indicator_alpha = 255.0
+            return None
 
         # Handle possession transition animation (Ghost dive -> eyes_ignite -> control)
         if self.seq_state == "dive" and self.seq_target_id is not None:
@@ -441,6 +582,15 @@ class Lobby:
                 self.ghost_anim.set_facing(dx)
             self.ghost_anim.set_state("float_move" if moving else "float_idle")
             self.ghost_anim.update(dt)
+            if moving:
+                self.motion_trail.emit(
+                    self.x, self.rect.bottom,
+                    self.ghost_anim.get_image(),
+                    tint=(88, 240, 255),
+                    base_alpha=88,
+                    max_age=0.22,
+                    interval=0.045,
+                )
         else:
             if dx != 0.0:
                 self.body_anim.set_facing(dx)
@@ -478,7 +628,8 @@ class Lobby:
     # -----------------------------------------------------------------------
     # Rendering (Sanctuary Floor, Pedestals, Portal, Actors, Inspection Card & HUD)
     # -----------------------------------------------------------------------
-    def draw(self, surface: pygame.Surface, has_jareds_mask: bool = False) -> None:
+    def _draw_world(self, surface: pygame.Surface, has_jareds_mask: bool = False) -> None:
+        """Render the live Sanctuary Lobby playfield (floor, carpet, pods, portal, vessels & actor)."""
         surface.fill(settings.COLOR_OUTLINE)
         ts = settings.TILE_SIZE
         lt = self.assets.lobby_tiles
@@ -493,6 +644,11 @@ class Lobby:
 
         for rx, ry, rug_key in self.carpet_tiles:
             surface.blit(lt[rug_key], (rx, ry))
+
+        # 1b. Architectural Wall Drop Shadows (2.5D depth)
+        draw_wall_drop_shadows(
+            surface, self.assets, self._wall_shadows_south, self._wall_shadows_east
+        )
 
         # 2. Vessel Rune Pedestals (4 symmetrical stations)
         for cid, v in self.vessels.items():
@@ -565,9 +721,46 @@ class Lobby:
             else:
                 self._draw_actor(surface)
 
-        # 5. Floating Character Inspection Card above nearby dormant vessel
-        if self.nearby_vessel is not None and self.seq_state is None:
-            self._draw_vessel_card(surface, self.nearby_vessel)
+        # 5. Post-Cutscene Bobbing Vessel Indicator Arrows (drawn in world space so zoom reveals them!)
+        if self.vessel_indicator_active and self.possessed_char is None and self.seq_state is None:
+            bob_arrow = int(round(math.sin(self.timer * 6.0) * 4.0))
+            arrow_frames = getattr(self.assets, "vessel_indicator_arrow_frames", None)
+            if arrow_frames:
+                arrow_img = arrow_frames[int(self.timer * 10.0) % len(arrow_frames)]
+            else:
+                arrow_img = self.assets.vessel_indicator_arrow
+            for v in self.vessels.values():
+                if v.state == "dormant" and v is not self.nearby_vessel:
+                    surface.blit(
+                        arrow_img,
+                        arrow_img.get_rect(midbottom=(v.rect.centerx, v.rect.top - 14 + bob_arrow)),
+                    )
+
+    def draw(self, surface: pygame.Surface, has_jareds_mask: bool = False) -> None:
+        z = max(1.0, float(self.cam_zoom))
+        if z > 1.001:
+            # Render live Sanctuary Lobby onto virtual canvas and zoom smoothly centered on Ghost
+            self._draw_world(self._world_canvas, has_jareds_mask=has_jareds_mask)
+            surface.fill(settings.COLOR_HUD_BG)
+
+            vw, vh = self.playfield.w, self.playfield.h
+            crop_w = max(160, int(round(vw / z)))
+            crop_h = max(96, int(round(vh / z)))
+            crop_x = int(round(self.x - crop_w * 0.5))
+            crop_y = int(round(self.y - crop_h * 0.5))
+            crop_x = max(0, min(vw - crop_w, crop_x))
+            crop_y = max(settings.HUD_HEIGHT, min(settings.SCREEN_HEIGHT - crop_h, crop_y))
+            crop_rect = pygame.Rect(crop_x, crop_y, crop_w, crop_h)
+
+            zoomed = pygame.transform.scale(self._world_canvas.subsurface(crop_rect), (vw, vh))
+            surface.blit(zoomed, self.playfield.topleft)
+        else:
+            self._draw_world(surface, has_jareds_mask=has_jareds_mask)
+
+        # 5b. Bottom-Center "Choose any vessel you want" Banner (fades in cleanly as camera settles)
+        if self.vessel_indicator_alpha > 2.0 and self.nearby_vessel is None:
+            self._vessel_banner_surf.set_alpha(int(round(self.vessel_indicator_alpha)))
+            surface.blit(self._vessel_banner_surf, self.vessel_banner_rect)
 
         # 6. Possession / Eject neon screen pulse
         if self.screen_pulse_timer > 0.0:
@@ -576,14 +769,20 @@ class Lobby:
             self._pulse_veil.fill((c[0], c[1], c[2], max(0, min(140, alpha))))
             surface.blit(self._pulse_veil, (0, 0))
 
-        # 7. Top 64px HUD Bar
-        self._draw_lobby_hud(surface)
+        # 7. Top 64px HUD Bar (fades in smoothly as zoom-out settles at 1.0x)
+        if self._hud_alpha >= 253.0:
+            self._draw_lobby_hud(surface)
+        elif self._hud_alpha > 2.0:
+            self._hud_surface.fill((0, 0, 0, 0))
+            self._draw_lobby_hud(self._hud_surface)
+            self._hud_surface.set_alpha(int(round(self._hud_alpha)))
+            surface.blit(self._hud_surface, (0, 0))
 
         # 8. Toast Notification Banner
         if self.toast_text:
             col = settings.COLOR_AMBER if "Possess a vessel" in self.toast_text else settings.COLOR_CYAN
             t_surf = self.assets.fonts["body"].render(self.toast_text, True, col)
-            t_box = t_surf.get_rect(center=(settings.SCREEN_WIDTH // 2, settings.SCREEN_HEIGHT - 34)).inflate(28, 14)
+            t_box = t_surf.get_rect(center=(settings.SCREEN_WIDTH // 2, settings.SCREEN_HEIGHT - 54)).inflate(28, 14)
             draw_beveled_panel(
                 surface,
                 t_box,
@@ -594,15 +793,34 @@ class Lobby:
             )
             surface.blit(t_surf, t_surf.get_rect(center=(t_box.centerx, t_box.centery - 1)))
 
+        # 9. Floating Character Inspection Card drawn LAST so NOTHING ever obscures vessel stats!
+        if self.nearby_vessel is not None and self.seq_state is None and not self.intro_zoom_active:
+            self._draw_vessel_card(surface, self.nearby_vessel)
+
+        # 10. Smooth cross-fade-in from Opening Lore Cutscene
+        if self._entry_fade_timer > 0.0:
+            fa = int(round(255.0 * (self._entry_fade_timer / 0.55)))
+            self._entry_fade_surf.set_alpha(max(0, min(255, fa)))
+            surface.blit(self._entry_fade_surf, (0, 0))
+
     def _draw_actor(self, surface: pygame.Surface) -> None:
+        self.motion_trail.draw(surface, (0, 0), y_pad=2)
         shadow = self.assets.shadows["small"]
-        surface.blit(shadow, shadow.get_rect(center=(self.rect.centerx, self.rect.bottom + 1)))
 
         if self.possessed_char is None or self.seq_state == "dive":
+            bob_f = math.sin(self.timer * 5.0) if self.seq_state is None else 0.0
+            bob_y = int(round(bob_f * 3.0))
+            # Floating Ghost dynamically shrinks & softens its ground shadow as it rises
+            draw_contact_shadow(
+                surface, shadow,
+                self.rect.centerx, self.rect.bottom + 2,
+                scale=0.88 - bob_f * 0.08,
+                alpha=int(185 - bob_f * 25),
+            )
             img = self.ghost_anim.get_image()
-            bob_y = int(round(math.sin(self.timer * 5.0) * 3)) if self.seq_state is None else 0
             surface.blit(img, img.get_rect(midbottom=(self.rect.centerx, self.rect.bottom + 2 + bob_y)))
         else:
+            draw_contact_shadow(surface, shadow, self.rect.centerx, self.rect.bottom + 2, scale=1.02)
             img = self.body_anim.get_image()
             surface.blit(img, img.get_rect(midbottom=(self.rect.centerx, self.rect.bottom + 4)))
 

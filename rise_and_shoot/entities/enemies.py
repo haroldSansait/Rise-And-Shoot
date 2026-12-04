@@ -13,6 +13,7 @@ import random
 import pygame
 
 from core import settings
+from core.effects import MotionTrail, draw_contact_shadow
 from entities.world_objects import AerialMissileStrike, Bullet, OneShotVFX
 
 
@@ -49,7 +50,8 @@ class Enemy:
         self.confused = False
 
         self.animator = assets.create_animator(self.stats["sprite_key"])
-        self.shadow_key = "medium" if enemy_type == "brute" else "small"
+        self.shadow_key = "large" if enemy_type == "brute" else "small"
+        self.motion_trail = MotionTrail(max_ghosts=5)
 
         self.behavior = self.stats["behavior"]
         self.fire_timer = random.uniform(0.45, self.stats.get("fire_cooldown", 1.4))
@@ -157,6 +159,7 @@ class Enemy:
     ) -> None:
         if self.hit_flash_timer > 0.0:
             self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
+        self.motion_trail.update(dt)
 
         if self.dying:
             self.animator.update(dt)
@@ -280,6 +283,14 @@ class Enemy:
                     self.dash_state = "dash"
                     self.dash_timer = self.stats["dash_duration"]
             elif self.dash_state == "dash":
+                self.motion_trail.emit(
+                    self.x, self.rect.bottom,
+                    self.animator.get_image(),
+                    tint=(220, 95, 255),
+                    base_alpha=105,
+                    max_age=0.22,
+                    interval=0.04,
+                )
                 hit = self._move_with_collision(
                     self.dash_dir[0], self.dash_dir[1],
                     self.stats["dash_speed"], dt, solid_rects, playfield,
@@ -307,9 +318,13 @@ class Enemy:
             pygame.draw.line(surface, settings.COLOR_AMBER, start, end, 4)
 
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
+        self.motion_trail.draw(surface, offset, y_pad=4)
         shadow = self.assets.shadows[self.shadow_key]
-        s_rect = shadow.get_rect(center=(self.rect.centerx + offset[0], self.rect.bottom + offset[1]))
-        surface.blit(shadow, s_rect)
+        draw_contact_shadow(
+            surface, shadow,
+            self.rect.centerx + offset[0],
+            self.rect.bottom + offset[1],
+        )
 
         img = self.animator.get_image(flash=(self.hit_flash_timer > 0.0))
         draw_rect = img.get_rect(midbottom=(self.rect.centerx + offset[0], self.rect.bottom + 4 + offset[1]))
@@ -385,6 +400,7 @@ class JaredianGeneral:
         self.orb_barrage_speed = 295.0
 
         self.animator = assets.create_animator("jared_human", default_state="idle")
+        self.motion_trail = MotionTrail(max_ghosts=6)
 
     @property
     def hp_ratio(self) -> float:
@@ -475,12 +491,14 @@ class JaredianGeneral:
     ) -> None:
         if self.hit_flash_timer > 0.0:
             self.hit_flash_timer = max(0.0, self.hit_flash_timer - dt)
+        self.motion_trail.update(dt)
         if self.phase_pulse_timer > 0.0:
             self.phase_pulse_timer = max(0.0, self.phase_pulse_timer - dt)
         if self.groom_timer > 0.0:
             self.groom_timer = max(0.0, self.groom_timer - dt)
         if self.groom_anim_timer > 0.0:
             self.groom_anim_timer = max(0.0, self.groom_anim_timer - dt)
+        self.motion_trail.update(dt)
 
         if self.dying:
             self.animator.update(dt)
@@ -574,6 +592,15 @@ class JaredianGeneral:
             if abs(self.y - target_y) > 4.0:
                 self.y += (1.0 if target_y > self.y else -1.0) * speed * 0.55 * dt
             self.rect.center = (int(round(self.x)), int(round(self.y)))
+            if self.phase == 3 or self.is_groom_buffed:
+                self.motion_trail.emit(
+                    self.x, self.rect.bottom,
+                    self.animator.get_image(),
+                    tint=(255, 118, 92) if self.phase == 3 else (225, 112, 255),
+                    base_alpha=72,
+                    max_age=0.18,
+                    interval=0.065,
+                )
 
         # Continue active multi-pulse circular energy orb barrage (staggered rotating rings!)
         if self.orb_barrage_remaining > 0:
@@ -649,6 +676,14 @@ class JaredianGeneral:
                 self.dash_state = "dash"
                 self.dash_timer = self.stats["dash_duration"]
         elif self.dash_state == "dash":
+            self.motion_trail.emit(
+                self.x, self.rect.bottom,
+                self.animator.get_image(),
+                tint=(255, 84, 96) if self.phase < 3 else (255, 186, 68),
+                base_alpha=125,
+                max_age=0.26,
+                interval=0.032,
+            )
             spd = self.stats["dash_speed"] * self._speed_mult()
             self.x += self.dash_dir[0] * spd * dt
             self.y += self.dash_dir[1] * spd * dt
@@ -875,10 +910,20 @@ class JaredianGeneral:
             pygame.draw.line(surface, settings.COLOR_AMBER, start, end, 5)
 
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
-        shadow_key = "medium" if self.phase == 1 else "large"
+        # Dramatic crimson/gold afterimage smear behind Boss lunges & Phase 3 strides
+        self.motion_trail.draw(surface, offset, y_pad=6)
+
+        shadow_key = "medium" if self.phase == 1 else "boss"
         shadow = self.assets.shadows[shadow_key]
-        s_rect = shadow.get_rect(center=(self.rect.centerx + offset[0], self.rect.bottom + offset[1]))
-        surface.blit(shadow, s_rect)
+        # Footstep grounding pulse: slightly tighter/darker shadow on planted stride frames
+        planted = (self.animator.state == "walk" and self.animator.frame_index in (0, 2))
+        s_scale = 0.94 if planted else 1.02
+        draw_contact_shadow(
+            surface, shadow,
+            self.rect.centerx + offset[0],
+            self.rect.bottom + offset[1] + (2 if self.phase >= 2 else 0),
+            scale=s_scale,
+        )
 
         # Pulsing magenta-gold Groom buff aura ring around Jared!
         if self.is_groom_buffed and not self.dying:

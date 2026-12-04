@@ -32,15 +32,26 @@ tools/generate_assets.py.
 - assets/vfx/effects.png
 - assets/vfx/ability_vfx.png
 - assets/portal_glow.png
+- assets/cutscene/ship_hull_exterior.png
+- assets/cutscene/ship_breach_corridor.png
+- assets/cutscene/jaredian_invader_silhouette.png
+- assets/cutscene/hero_fall_to_ghost_sheet.png
+- assets/cutscene/sanctuary_lobby_reveal.png
+- assets/cutscene/chat_bubble_panel.png
+- assets/cutscene/chat_bubble_tail.png
+- assets/vfx/smoke_plume_0.png, smoke_plume_1.png, smoke_plume_2.png
+- assets/vfx/boss_aura_flare.png
+- assets/vfx/vessel_indicator_arrow.png
+- assets/vfx/shadow_small.png, shadow_medium.png, shadow_large.png, shadow_boss.png
   Author: Gemini (Neon) — procedural pixel art baked offline via tools/generate_assets.py
   License: CC0
   Source: Generated offline via tools/generate_assets.py
 
-[DEVELOPMENT TEAM]
-- Vinz Avila
-- Dale Clarence Mago
-- Harold Kent Sansait
-- Mark Joseph Songcog
+[DEVELOPMENT TEAM — MAJOHAVIDA]
+- Harold Kent Sansait — Lead Programmer
+- Vinz Avila — Level Designer
+- Mark Joseph Songcog — Artist & Asset Manager
+- Dale Clarence Mago — QA & Documentation Lead
 
 [MUSIC / BGM]
 - assets/bgm/8bit Bossa.mp3
@@ -59,9 +70,9 @@ tools/generate_assets.py.
   License: CC-BY 3.0
 
 [AUDIO / SFX]
-All 35 SFX below were imported from the RPG Pixel SFX pack by Helton Yan
+All 49 SFX below were imported from the RPG Pixel SFX pack by Helton Yan
 (CC-BY 4.0), trimmed and converted to 44.1kHz 16-bit stereo PCM via
-tools/import_sfx.py.
+tools/import_sfx.py (original source library left intact).
 
 -- Core 12 SFX --
 - assets/sfx/ui_move.wav
@@ -204,4 +215,61 @@ tools/import_sfx.py.
 
 - assets/sfx/mask_pickup.wav
   Original Source File: RPG_Pixel_SFX/MAGAngl_BUFF-Buff Pickup_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+-- Cutscene, Boss Intro, Ending & Cheats UI SFX (14 cues, Helton Yan CC-BY 4.0) --
+- assets/sfx/sfx_alarm_klaxon.wav
+  Original Source File: RPG_Pixel_SFX/DSGNSynth_BUFF-Mecha Barrier Fail_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_hull_explosion.wav
+  Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Mecha Core Damage_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_plasma_fire.wav
+  Original Source File: RPG_Pixel_SFX/DSGNMisc_PROJECTILE-Laser Bursts_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_hero_fall.wav
+  Original Source File: RPG_Pixel_SFX/DSGNMisc_SKILL IMPACT-Dramatic Finish_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_ghost_awaken.wav
+  Original Source File: RPG_Pixel_SFX/MAGAngl_BUFF-Shimmering Winds_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_pod_powerup.wav
+  Original Source File: RPG_Pixel_SFX/DSGNSynth_BUFF-Mecha Lock In_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_narrator_blip.wav
+  Original Source File: RPG_Pixel_SFX/UIGlitch_USABLE-Glassy Click_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_boss_footstep.wav
+  Original Source File: RPG_Pixel_SFX/FEETMisc_STEP-Boots on Metal_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_dialogue_blip.wav
+  Original Source File: RPG_Pixel_SFX/UIClick_INTERFACE-Strong Click 2_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_boss_sting.wav
+  Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Bass Hit_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_boss_shockwave.wav
+  Original Source File: RPG_Pixel_SFX/DSGNImpt_EXPLOSION-Mecha Manablast_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_camera_whoosh.wav
+  Original Source File: RPG_Pixel_SFX/WHSH_MOVEMENT-Mecha Ship Passby_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_ending_victory.wav
+  Original Source File: RPG_Pixel_SFX/DSGNSynth_BUFF-Invigoration_HY_PC-001.wav
+  Author & License: Helton Yan (CC-BY 4.0)
+
+- assets/sfx/sfx_cheat_unlock.wav
+  Original Source File: RPG_Pixel_SFX/DSGNTonl_USABLE-Scifi Select_HY_PC-001.wav
   Author & License: Helton Yan (CC-BY 4.0)

@@ -6,6 +6,8 @@ combat tuning, Lobby sanctuary layout, and data-driven LEVEL_CONFIGS (Levels 1-5
 No game loop or rendering code belongs here.
 """
 
+import math
+
 # ---------------------------------------------------------------------------
 # Display, Logical Canvas, Grid & Loop Constants
 # ---------------------------------------------------------------------------
@@ -111,6 +113,21 @@ SFX_FILES = {
     "boss_groom": ("boss_groom.wav", 0.58),
     "boss_talk": ("boss_talk.wav", 0.26),
     "mask_pickup": ("mask_pickup.wav", 0.65),
+    # Cutscene, Boss Intro, Ending & Cheats UI SFX (RPG Pixel SFX Library)
+    "sfx_alarm_klaxon": ("sfx_alarm_klaxon.wav", 0.45),
+    "sfx_hull_explosion": ("sfx_hull_explosion.wav", 0.58),
+    "sfx_plasma_fire": ("sfx_plasma_fire.wav", 0.44),
+    "sfx_hero_fall": ("sfx_hero_fall.wav", 0.56),
+    "sfx_ghost_awaken": ("sfx_ghost_awaken.wav", 0.54),
+    "sfx_pod_powerup": ("sfx_pod_powerup.wav", 0.48),
+    "sfx_narrator_blip": ("sfx_narrator_blip.wav", 0.24),
+    "sfx_boss_footstep": ("sfx_boss_footstep.wav", 0.62),
+    "sfx_dialogue_blip": ("sfx_dialogue_blip.wav", 0.34),
+    "sfx_boss_sting": ("sfx_boss_sting.wav", 0.64),
+    "sfx_boss_shockwave": ("sfx_boss_shockwave.wav", 0.60),
+    "sfx_camera_whoosh": ("sfx_camera_whoosh.wav", 0.52),
+    "sfx_ending_victory": ("sfx_ending_victory.wav", 0.58),
+    "sfx_cheat_unlock": ("sfx_cheat_unlock.wav", 0.50),
 }
 
 # ---------------------------------------------------------------------------
@@ -726,4 +743,339 @@ BOSS_ARENA_GRID = [
     "#......................#",
     "########################",
 ]
+
+# ---------------------------------------------------------------------------
+# Single Source of Truth for In-Game Credits Page & Post-Boss Scrolling Credits
+# ---------------------------------------------------------------------------
+CREDITS_TITLE = "RISE AND SHOOT"
+CREDITS_GROUP = "MAJOHAVIDA"
+CREDITS_CLOSING = "Thank you for playing Rise and Shoot!"
+
+CREDITS_SECTIONS = [
+    ("DEVELOPMENT TEAM — MAJOHAVIDA", COLOR_AMBER, [
+        "Harold Kent Sansait — Lead Programmer",
+        "Vinz Avila — Level Designer",
+        "Mark Joseph Songcog — Artist & Asset Manager",
+        "Dale Clarence Mago — QA & Documentation Lead",
+    ]),
+    ("BACKGROUND MUSIC (BGM)", COLOR_CYAN, [
+        "8bit Bossa — Joth (CC0)",
+        "Battle in the Winter — jobromedia (CC-BY 3.0)",
+        "Orbital Colossus — Matthew Pablo (CC-BY 3.0)",
+    ]),
+    ("SOUND EFFECTS (SFX)", COLOR_LIME, [
+        "RPG Pixel SFX Pack (49 cues) — Helton Yan (CC-BY 4.0)",
+    ]),
+    ("SPRITES, CUTSCENES, TILES & VFX", COLOR_VIOLET, [
+        "16-bit Pixel Art, Cutscenes & VFX — Custom Art via tools/generate_assets.py (CC0)",
+        "OpenGameArt & Custom Sci-Fi Dungeon Aesthetic",
+    ]),
+    ("SPECIAL THANKS", COLOR_AMBER, [
+        "Built with Python & Pygame",
+        "Dedicated to our players, testers & instructors",
+    ]),
+]
+
+# ---------------------------------------------------------------------------
+# Single Source of Truth for Duration-Matched Cutscene Timing & Grid Sheets
+# ---------------------------------------------------------------------------
+CUTSCENE_FPS = 8
+CUTSCENE_TYPE_SPEED = 42.0  # Typewriter cadence (chars/sec)
+CUTSCENE_GRID_COLS = 10
+CUTSCENE_FRAME_SIZE = (240, 116)
+CUTSCENE_HERO_FALL_FRAME_SIZE = (96, 96)
+
+
+def compute_cutscene_timing(
+    caption: str,
+    hold_after_text: float,
+    chars_per_sec: float = CUTSCENE_TYPE_SPEED,
+    fps: int = CUTSCENE_FPS,
+    cols: int = CUTSCENE_GRID_COLS,
+) -> dict:
+    """Compute exact scene duration, frame count (>=24), and 10-column grid rows."""
+    duration = (len(caption) / float(chars_per_sec)) + float(hold_after_text)
+    num_frames = max(24, int(round(duration * float(fps))))
+    rows = int(math.ceil(num_frames / float(cols)))
+    return {
+        "duration": duration,
+        "fps": fps,
+        "num_frames": num_frames,
+        "cols": cols,
+        "rows": rows,
+    }
+
+
+def _make_cutscene_beat(
+    sheet_key: str,
+    filename: str,
+    tag: str,
+    caption: str,
+    hold_after_text: float,
+    accent: tuple[int, int, int],
+    *,
+    kind: str = "",
+    vessel: str = "",
+    frame_size: tuple[int, int] = CUTSCENE_FRAME_SIZE,
+    alpha: bool = False,
+) -> dict:
+    timing = compute_cutscene_timing(caption, hold_after_text)
+    beat = {
+        "sheet_key": sheet_key,
+        "filename": filename,
+        "frame_w": frame_size[0],
+        "frame_h": frame_size[1],
+        "alpha": alpha,
+        "tag": tag,
+        "caption": caption,
+        "hold_after_text": float(hold_after_text),
+        "accent": accent,
+        **timing,
+    }
+    if kind:
+        beat["kind"] = kind
+    if vessel:
+        beat["vessel"] = vessel
+    return beat
+
+
+INTRO_CUTSCENE_SCENES = [
+    _make_cutscene_beat(
+        "space",
+        "cutscene_space_sheet.png",
+        "LOG 01 // SANCTUARY DREADNOUGHT — DEEP SPACE",
+        (
+            "Aboard the Sanctuary Dreadnought — our home, our bastion — "
+            "four combat vessels slumbered in the bay."
+        ),
+        3.2,
+        COLOR_CYAN,
+        kind="space",
+    ),
+    _make_cutscene_beat(
+        "breach",
+        "cutscene_breach_sheet.png",
+        "LOG 02 // HULL BREACH — ALL SECTORS",
+        (
+            "The Jaredians breached every sector of the ship — "
+            "led by the ruthless Jaredian General."
+        ),
+        3.2,
+        COLOR_CRIMSON,
+        kind="breach",
+    ),
+    _make_cutscene_beat(
+        "hero_fall",
+        "hero_fall_to_ghost_sheet.png",
+        "LOG 03 // BRIDGE DECK — SPECTRAL AWAKENING",
+        (
+            "Struck down defending the bridge, your mortal body fell... "
+            "yet your spirit refused to fade."
+        ),
+        3.2,
+        COLOR_CYAN,
+        kind="hero_fall",
+        frame_size=CUTSCENE_HERO_FALL_FRAME_SIZE,
+        alpha=True,
+    ),
+    _make_cutscene_beat(
+        "vessel_harold",
+        "vessel_closeup_harold_sheet.png",
+        "CRYO-BAY POD 01 // DORMANT VESSEL: HAROLD",
+        (
+            "UNIT-01 HAROLD — Balanced Tactician. Armed with Pistol & AK-47, "
+            "deploying armed reinforcement squads."
+        ),
+        2.9,
+        CHARACTER_CONFIGS["harold"]["accent"],
+        kind="vessel",
+        vessel="harold",
+    ),
+    _make_cutscene_beat(
+        "vessel_mj",
+        "vessel_closeup_mj_sheet.png",
+        "CRYO-BAY POD 02 // DORMANT VESSEL: MJ",
+        (
+            "UNIT-02 MJ — Agile Duelist. Wielding Vandal & Karambit, "
+            "dashing on wind currents with piercing cyan kunai."
+        ),
+        2.9,
+        CHARACTER_CONFIGS["mj"]["accent"],
+        kind="vessel",
+        vessel="mj",
+    ),
+    _make_cutscene_beat(
+        "vessel_bai",
+        "vessel_closeup_bai_sheet.png",
+        "CRYO-BAY POD 03 // DORMANT VESSEL: BAI",
+        (
+            "UNIT-03 BAI — Heavy Brawler. Carrying the Bisaya Gun (M16) "
+            "and summoning Mt. Kanlaon's volcanic meteor fury."
+        ),
+        2.9,
+        CHARACTER_CONFIGS["bai"]["accent"],
+        kind="vessel",
+        vessel="bai",
+    ),
+    _make_cutscene_beat(
+        "vessel_dale",
+        "vessel_closeup_dale_sheet.png",
+        "CRYO-BAY POD 04 // DORMANT VESSEL: DALE",
+        (
+            "UNIT-04 DALE — Stealth Ops. Precision Glock 17 & Sniper Rifle, "
+            "vanishing into Dark Mode shadow wisps."
+        ),
+        2.9,
+        CHARACTER_CONFIGS["dale"]["accent"],
+        kind="vessel",
+        vessel="dale",
+    ),
+    _make_cutscene_beat(
+        "lobby",
+        "cutscene_lobby_sheet.png",
+        "LOG 05 // SANCTUARY LOBBY — VESSELS AWAKENING",
+        (
+            "Bound to your invaded ship as a Ghost, one chance remains: "
+            "possess a vessel in the Sanctuary Lobby, reclaim all five sectors, and end the General."
+        ),
+        3.4,
+        COLOR_AMBER,
+        kind="lobby",
+    ),
+]
+
+ENDING_CUTSCENE_SCRIPTS = {
+    "harold": [
+        _make_cutscene_beat(
+            "ending_harold_1",
+            "ending_harold_1_sheet.png",
+            "EPILOGUE 01 // HAROLD — COMMAND BRIDGE RECLAIMED",
+            (
+                "With Jared's Mask secured, Harold rallies the reinforcement squads "
+                "on the reclaimed bridge as red alerts shift back to serene golden-cyan power."
+            ),
+            3.2,
+            CHARACTER_CONFIGS["harold"]["accent"],
+            vessel="harold",
+        ),
+        _make_cutscene_beat(
+            "ending_harold_2",
+            "ending_harold_2_sheet.png",
+            "EPILOGUE 02 // HAROLD — SPIRIT AT PEACE",
+            (
+                "As the Sanctuary Dreadnought stabilizes among the stars, your cyan Ghost "
+                "emerges in one final salute — dissolving peacefully into golden light."
+            ),
+            3.4,
+            COLOR_CYAN,
+            vessel="harold",
+        ),
+    ],
+    "mj": [
+        _make_cutscene_beat(
+            "ending_mj_1",
+            "ending_mj_1_sheet.png",
+            "EPILOGUE 01 // MJ — OBSERVATION DECK",
+            (
+                "MJ dashes onto the reclaimed observation deck in a blur of cyan wind, "
+                "spinning glowing kunai as the shattered Jaredian fleet retreats into deep space."
+            ),
+            3.2,
+            CHARACTER_CONFIGS["mj"]["accent"],
+            vessel="mj",
+        ),
+        _make_cutscene_beat(
+            "ending_mj_2",
+            "ending_mj_2_sheet.png",
+            "EPILOGUE 02 // MJ — FULL ION OVERDRIVE",
+            (
+                "Holding Jared's Mask high as the starship's ion thrusters roar back to full speed, "
+                "wind sparks swirl around MJ while the Ghost fades peacefully into the starlight."
+            ),
+            3.4,
+            COLOR_CYAN,
+            vessel="mj",
+        ),
+    ],
+    "bai": [
+        _make_cutscene_beat(
+            "ending_bai_1",
+            "ending_bai_1_sheet.png",
+            "EPILOGUE 01 // BAI — THRONE CHAMBER TRIUMPH",
+            (
+                "Amid cooling Kanlaon volcanic embers, Bai slings the Bisaya Gun over his shoulder "
+                "and hoists Jared's Mask high in triumph as fiery sparks ascend."
+            ),
+            3.2,
+            CHARACTER_CONFIGS["bai"]["accent"],
+            vessel="bai",
+        ),
+        _make_cutscene_beat(
+            "ending_bai_2",
+            "ending_bai_2_sheet.png",
+            "EPILOGUE 02 // BAI — SANCTUARY RESTORED",
+            (
+                "Warm amber-gold light floods the healed Sanctuary Lobby; the Ghost gives Bai "
+                "one grateful nod before ascending into glowing golden embers."
+            ),
+            3.4,
+            COLOR_AMBER,
+            vessel="bai",
+        ),
+    ],
+    "dale": [
+        _make_cutscene_beat(
+            "ending_dale_1",
+            "ending_dale_1_sheet.png",
+            "EPILOGUE 01 // DALE — PURGING THE CORE",
+            (
+                "Enveloped in swirling violet Dark Mode tendrils, Dale lifts Jared's Mask above "
+                "the reactor core, pulling the last crimson Jaredian corruption from the hull."
+            ),
+            3.2,
+            CHARACTER_CONFIGS["dale"]["accent"],
+            vessel="dale",
+        ),
+        _make_cutscene_beat(
+            "ending_dale_2",
+            "ending_dale_2_sheet.png",
+            "EPILOGUE 02 // DALE — QUIET STARLIGHT",
+            (
+                "Calm starlight floods the quiet Sanctuary bridge as violet wisps settle "
+                "into peaceful cyan stars and the Ghost finally finds eternal rest."
+            ),
+            3.4,
+            COLOR_CYAN,
+            vessel="dale",
+        ),
+    ],
+}
+
+# Flat lookup registry shared by tools/generate_assets.py, core/assets.py & scenes
+CUTSCENE_SHEETS: dict[str, dict] = {}
+for _beat in INTRO_CUTSCENE_SCENES:
+    CUTSCENE_SHEETS[_beat["sheet_key"]] = {
+        "filename": _beat["filename"],
+        "frame_w": _beat["frame_w"],
+        "frame_h": _beat["frame_h"],
+        "num_frames": _beat["num_frames"],
+        "cols": _beat["cols"],
+        "rows": _beat["rows"],
+        "duration": _beat["duration"],
+        "fps": _beat["fps"],
+        "alpha": _beat["alpha"],
+    }
+for _cid, _beats in ENDING_CUTSCENE_SCRIPTS.items():
+    for _beat in _beats:
+        CUTSCENE_SHEETS[_beat["sheet_key"]] = {
+            "filename": _beat["filename"],
+            "frame_w": _beat["frame_w"],
+            "frame_h": _beat["frame_h"],
+            "num_frames": _beat["num_frames"],
+            "cols": _beat["cols"],
+            "rows": _beat["rows"],
+            "duration": _beat["duration"],
+            "fps": _beat["fps"],
+            "alpha": _beat["alpha"],
+        }
 

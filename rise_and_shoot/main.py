@@ -23,10 +23,14 @@ from core import settings
 from core.assets import AssetManager, get_base_dir
 from core.progression import ProgressionState
 from scenes.boss import BossFight
+from scenes.credits_roll import ScrollingCredits
+from scenes.ending_cutscene import EndingCutscene
+from scenes.intro_cutscene import IntroCutscene
 from scenes.level import Level
 from scenes.lobby import Lobby
 from scenes.menu import LevelSelect, MainMenu
 from ui.screens import (
+    CheatsPopup,
     ControlsScreen,
     CreditsScreen,
     GameOverScreen,
@@ -90,8 +94,12 @@ def main() -> None:
 
     # Scene & Overlay instances
     main_menu = MainMenu(assets)
+    intro_cutscene = IntroCutscene(assets)
     lobby = Lobby(assets)
     level_select = LevelSelect(assets)
+    ending_cutscene = EndingCutscene(assets)
+    scrolling_credits = ScrollingCredits(assets)
+    cheats_popup = CheatsPopup(assets)
     pause_screen = PauseScreen(assets)
     controls_screen = ControlsScreen(assets)
     settings_screen = SettingsScreen(assets)
@@ -109,6 +117,8 @@ def main() -> None:
     controls_return_state = "MAIN_MENU"
     current_level_num = 1
     selected_character: str | None = None  # None until possessed in Lobby (defaults to Harold in direct Level Select)
+    intro_played = False
+    boss_elapsed_time = 0.0
     active_level: Level | None = None
     active_boss: BossFight | None = None
 
@@ -146,28 +156,57 @@ def main() -> None:
     if progression.fullscreen and not is_fullscreen:
         toggle_fullscreen()
 
-    def enter_lobby(keep_possessed: str | None = None) -> None:
+    def enter_lobby(
+        keep_possessed: str | None = None,
+        show_vessel_indicator: bool = False,
+        fade_in: bool = False,
+        from_intro: bool = False,
+    ) -> None:
         nonlocal state
         assets.set_low_hp_muffle(False, immediate=True)
-        lobby.on_enter(keep_possessed=keep_possessed)
+        lobby.on_enter(
+            keep_possessed=keep_possessed,
+            show_vessel_indicator=show_vessel_indicator,
+            fade_in=fade_in,
+            from_intro=from_intro,
+        )
         assets.play_bgm("menu")
         state = "LOBBY"
+
+    def start_intro_cutscene() -> None:
+        nonlocal state
+        assets.set_low_hp_muffle(False, immediate=True)
+        intro_cutscene.reset()
+        assets.play_bgm("menu", fade_time=0.8)
+        state = "INTRO_CUTSCENE"
 
     def start_level(level_num: int, carry_hp: float | None = None) -> None:
         nonlocal state, current_level_num, active_level, active_boss
         assets.set_low_hp_muffle(False, immediate=True)
         current_level_num = level_num
-        active_level = Level(level_num, assets, char_id=get_active_character(), starting_hp=carry_hp)
+        active_level = Level(
+            level_num,
+            assets,
+            char_id=get_active_character(),
+            starting_hp=carry_hp,
+            god_mode=progression.god_mode,
+        )
         active_boss = None
         assets.play_bgm("level")
         state = "PLAYING"
 
     def start_boss(carry_hp: float | None = None) -> None:
-        nonlocal state, active_level, active_boss
+        nonlocal state, active_level, active_boss, boss_elapsed_time
         assets.set_low_hp_muffle(False, immediate=True)
         active_level = None
-        active_boss = BossFight(assets, char_id=get_active_character(), starting_hp=carry_hp)
-        assets.play_bgm("boss")
+        boss_elapsed_time = 0.0
+        active_boss = BossFight(
+            assets,
+            char_id=get_active_character(),
+            starting_hp=carry_hp,
+            god_mode=progression.god_mode,
+        )
+        assets.play_bgm("boss", fade_time=1.8)
         state = "BOSS_FIGHT"
 
     running = True
@@ -210,13 +249,43 @@ def main() -> None:
             else:
                 event = raw_event
 
+            # Intercept modal Cheats Popup input when open over Main Menu or Level Select
+            if cheats_popup.is_open and state in ("MAIN_MENU", "LEVEL_SELECT"):
+                c_act = cheats_popup.handle_event(event)
+                if c_act == "unlock_all":
+                    progression.unlock_all_levels()
+                    cheats_popup.set_feedback("ALL LEVELS & BOSS UNLOCKED!", settings.COLOR_LIME)
+                    assets.play_sfx("sfx_cheat_unlock")
+                elif c_act == "restore_locks":
+                    progression.restore_default_locks()
+                    intro_played = False
+                    selected_character = None
+                    cheats_popup.set_feedback("LEVEL LOCKS RESTORED (LV 1 ONLY)", settings.COLOR_AMBER)
+                    assets.play_sfx("sfx_cheat_unlock")
+                elif c_act == "warp_boss":
+                    progression.unlock_all_levels()
+                    cheats_popup.close()
+                    start_boss()
+                elif c_act == "toggle_god_mode":
+                    gm = progression.toggle_god_mode()
+                    cheats_popup.set_feedback(
+                        "INVINCIBILITY: ON" if gm else "INVINCIBILITY: OFF",
+                        settings.COLOR_VIOLET if gm else settings.COLOR_TEXT_DIM,
+                    )
+                continue
+
             if state == "MAIN_MENU":
                 action = main_menu.handle_event(event)
                 if action == "start":
-                    enter_lobby(keep_possessed=selected_character)
+                    if not intro_played or selected_character is None:
+                        start_intro_cutscene()
+                    else:
+                        enter_lobby(keep_possessed=selected_character)
                 elif action == "level_select":
                     level_select.reset_feedback()
                     state = "LEVEL_SELECT"
+                elif action == "cheats":
+                    cheats_popup.open()
                 elif action == "controls":
                     controls_return_state = "MAIN_MENU"
                     controls_screen.reset()
@@ -231,6 +300,17 @@ def main() -> None:
                 elif action == "quit":
                     running = False
 
+            elif state == "INTRO_CUTSCENE":
+                if intro_cutscene.handle_event(event) == "done":
+                    intro_played = True
+                    natural_finish = not intro_cutscene.was_skipped
+                    enter_lobby(
+                        keep_possessed=None,
+                        show_vessel_indicator=True,
+                        fade_in=True,
+                        from_intro=natural_finish,
+                    )
+
             elif state == "CONTROLS":
                 action = controls_screen.handle_event(event)
                 if action == "back":
@@ -242,6 +322,8 @@ def main() -> None:
                     toggle_fullscreen()
                 elif action == "reset_progress":
                     progression.reset_progress()
+                    intro_played = False
+                    selected_character = None
                 elif action == "back":
                     state = settings_return_state
                 sync_settings_to_save()
@@ -249,6 +331,11 @@ def main() -> None:
             elif state == "CREDITS":
                 action = credits_screen.handle_event(event)
                 if action == "back":
+                    state = "MAIN_MENU"
+
+            elif state == "CREDITS_ROLL":
+                if scrolling_credits.handle_event(event) == "done":
+                    assets.play_bgm("menu")
                     state = "MAIN_MENU"
 
             elif state == "LOBBY":
@@ -264,11 +351,16 @@ def main() -> None:
                 if result is not None:
                     action, payload = result
                     if action == "play_level" and payload is not None:
-                        start_level(payload)
+                        if payload == 1 and not intro_played and selected_character is None:
+                            start_intro_cutscene()
+                        else:
+                            start_level(payload)
                     elif action == "play_boss":
                         start_boss()
+                    elif action == "cheats":
+                        cheats_popup.open()
                     elif action == "lobby":
-                        enter_lobby(keep_possessed=selected_character)
+                        enter_lobby(keep_possessed=selected_character, show_vessel_indicator=(selected_character is None))
                     elif action == "back":
                         state = "MAIN_MENU"
 
@@ -282,7 +374,12 @@ def main() -> None:
                     active_level.handle_event(event)
 
             elif state == "BOSS_FIGHT":
-                if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                if (
+                    event.type == pygame.KEYDOWN
+                    and event.key == pygame.K_ESCAPE
+                    and active_boss is not None
+                    and active_boss.sub_state != "CUTSCENE"
+                ):
                     paused_from = state
                     pause_screen.reset()
                     assets.play_sfx("ui_select")
@@ -325,11 +422,13 @@ def main() -> None:
                     state = "MAIN_MENU"
 
             elif state == "VICTORY":
-                action = victory_screen.handle_event(event)
-                if action == "main_menu":
-                    assets.set_low_hp_muffle(False, immediate=True)
+                victory_screen.handle_event(event)
+
+            elif state == "ENDING_CUTSCENE":
+                if ending_cutscene.handle_event(event) == "done":
+                    scrolling_credits.reset()
                     assets.play_bgm("menu")
-                    state = "MAIN_MENU"
+                    state = "CREDITS_ROLL"
 
         if not running:
             break
@@ -339,8 +438,22 @@ def main() -> None:
         keys = pygame.key.get_pressed()
         logical_mouse = window_to_logical(pygame.mouse.get_pos(), viewport)
 
+        if cheats_popup.is_open:
+            cheats_popup.update(dt)
+
         if state == "MAIN_MENU":
             main_menu.update(dt)
+
+        elif state == "INTRO_CUTSCENE":
+            if intro_cutscene.update(dt) == "done":
+                intro_played = True
+                natural_finish = not intro_cutscene.was_skipped
+                enter_lobby(
+                    keep_possessed=None,
+                    show_vessel_indicator=True,
+                    fade_in=True,
+                    from_intro=natural_finish,
+                )
 
         elif state == "CONTROLS":
             if controls_return_state == "MAIN_MENU":
@@ -355,6 +468,11 @@ def main() -> None:
         elif state == "CREDITS":
             main_menu.update(dt)
             credits_screen.update(dt)
+
+        elif state == "CREDITS_ROLL":
+            if scrolling_credits.update(dt, keys) == "done":
+                assets.play_bgm("menu")
+                state = "MAIN_MENU"
 
         elif state == "LOBBY":
             result = lobby.update(dt, keys, mouse_pos=logical_mouse)
@@ -384,11 +502,13 @@ def main() -> None:
                 state = "GAME_OVER"
 
         elif state == "BOSS_FIGHT" and active_boss is not None:
+            if active_boss.sub_state == "COMBAT":
+                boss_elapsed_time += dt
             outcome = active_boss.update(dt, keys, mouse_pos=logical_mouse)
             if outcome == "victory":
                 assets.set_low_hp_muffle(False, immediate=True)
                 progression.claim_jareds_mask()
-                victory_screen.reset()
+                victory_screen.reset(char_id=active_boss.char_id, run_seconds=boss_elapsed_time)
                 assets.play_sfx("victory")
                 assets.play_bgm("menu")
                 state = "VICTORY"
@@ -406,11 +526,25 @@ def main() -> None:
             game_over_screen.update(dt)
 
         elif state == "VICTORY":
-            victory_screen.update(dt)
+            if victory_screen.update(dt) == "ending":
+                ending_cutscene.start(victory_screen.vessel_id)
+                assets.play_bgm("menu")
+                state = "ENDING_CUTSCENE"
+
+        elif state == "ENDING_CUTSCENE":
+            if ending_cutscene.update(dt) == "done":
+                scrolling_credits.reset()
+                assets.play_bgm("menu")
+                state = "CREDITS_ROLL"
 
         # 4. Draw onto fixed 960x640 logical canvas
         if state == "MAIN_MENU":
             main_menu.draw(logical_surface)
+            if cheats_popup.is_open:
+                cheats_popup.draw(logical_surface, progression)
+
+        elif state == "INTRO_CUTSCENE":
+            intro_cutscene.draw(logical_surface)
 
         elif state == "CONTROLS":
             if controls_return_state == "PAUSED":
@@ -436,11 +570,16 @@ def main() -> None:
             main_menu.draw(logical_surface)
             credits_screen.draw(logical_surface)
 
+        elif state == "CREDITS_ROLL":
+            scrolling_credits.draw(logical_surface)
+
         elif state == "LOBBY":
             lobby.draw(logical_surface, has_jareds_mask=progression.has_jareds_mask)
 
         elif state == "LEVEL_SELECT":
             level_select.draw(logical_surface, progression, selected_char=get_active_character())
+            if cheats_popup.is_open:
+                cheats_popup.draw(logical_surface, progression)
 
         elif state == "PLAYING" and active_level is not None:
             active_level.draw(logical_surface)
@@ -464,8 +603,11 @@ def main() -> None:
 
         elif state == "VICTORY":
             if active_boss is not None:
-                active_boss.draw(logical_surface)
+                active_boss.draw(logical_surface, suppress_banners=True)
             victory_screen.draw(logical_surface, has_jareds_mask=progression.has_jareds_mask)
+
+        elif state == "ENDING_CUTSCENE":
+            ending_cutscene.draw(logical_surface)
 
         # Crisp nearest-neighbor scale onto actual display window with dark 3:2 letterboxing
         display.fill(settings.COLOR_OUTLINE)

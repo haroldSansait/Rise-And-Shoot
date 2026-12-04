@@ -11,6 +11,7 @@ import random
 import pygame
 
 from core import settings
+from core.effects import MotionTrail, draw_contact_shadow
 from entities.abilities import AbilityManager
 from entities.world_objects import Bullet, OneShotVFX, draw_held_weapon
 from ui.widgets import draw_hud_plate
@@ -28,10 +29,12 @@ class Player:
         assets,
         char_id: str = settings.DEFAULT_CHARACTER,
         starting_hp: float | None = None,
+        god_mode: bool = False,
     ) -> None:
         self.assets = assets
         self.char_id = char_id if char_id in settings.CHARACTER_CONFIGS else settings.DEFAULT_CHARACTER
         self.char_cfg = settings.CHARACTER_CONFIGS[self.char_id]
+        self.god_mode = bool(god_mode)
 
         self.x, self.y = float(spawn_center[0]), float(spawn_center[1])
         w, h = settings.PLAYER_HITBOX_SIZE
@@ -73,9 +76,10 @@ class Player:
         self.jett_dash_timer = 0.0
         self.jett_dash_lock = 0.0
         self.jett_dash_dir = (1.0, 0.0)
-        self.jett_afterimages: list[list] = []  # [x, y, surface, timer]
+        self.jett_afterimages: list[list] = []  # Legacy list kept for compatibility
         self.jett_afterimage_timer = 0.0
         self.jett_aura_angle = 0.0
+        self.motion_trail = MotionTrail(max_ghosts=6)
 
         self.move_dir = (0.0, 0.0)
         self.last_aim_dir = (1.0, 0.0)
@@ -207,7 +211,7 @@ class Player:
 
     def take_damage(self, amount: float = 1.0) -> bool:
         """Drain Silver Shield first, then overflow into HP (no mid-level shield regen)."""
-        if self.invuln_timer > 0.0 or self.hp <= 0.0:
+        if self.god_mode or self.invuln_timer > 0.0 or self.hp <= 0.0:
             return False
         dmg = float(amount)
         absorbed = min(self.shield, dmg)
@@ -236,6 +240,7 @@ class Player:
         vfx_out: list[OneShotVFX],
         mouse_pos: tuple[int, int] | None = None,
         mouse_firing: bool = False,
+        allow_attack: bool = True,
     ) -> bool:
         """Update movement, aiming, weapons, and melee. Returns True if a Boss phase shifted."""
         boss_phase_changed = False
@@ -264,6 +269,7 @@ class Player:
         for img_entry in self.jett_afterimages:
             img_entry[3] -= dt
         self.jett_afterimages = [a for a in self.jett_afterimages if a[3] > 0.0]
+        self.motion_trail.update(dt)
         if self.is_jett_active:
             self.jett_aura_angle = (self.jett_aura_angle + dt * 4.5) % math.tau
         elif self.jett_dash_charges > 0 or self.jett_dash_timer > 0.0:
@@ -301,15 +307,36 @@ class Player:
             move_speed = dash_spd
             self.jett_afterimage_timer -= step_dt
             if self.jett_afterimage_timer <= 0.0:
-                self.jett_afterimage_timer = 0.045
-                ghost_copy = self.animator.get_image().copy()
-                ghost_copy.fill((110, 245, 255), special_flags=pygame.BLEND_RGB_MULT)
-                ghost_copy.set_alpha(135)
-                self.jett_afterimages.append([self.x, self.y, ghost_copy, 0.22])
+                self.jett_afterimage_timer = 0.028
+                self.motion_trail.emit(
+                    self.x, self.rect.bottom,
+                    self.animator.get_image(),
+                    tint=(95, 245, 255),
+                    base_alpha=135,
+                    max_age=0.22,
+                    interval=0.025,
+                    force=True,
+                )
         else:
             step_dt = dt
             move_dx, move_dy = dx, dy
             move_speed = self.speed
+            # Subtle velocity motion-blur trail during rapid movement or sprint/recoil
+            if moving and not self.is_invisible:
+                acc = self.char_cfg["accent"]
+                trail_tint = (
+                    min(255, int(acc[0] * 0.55 + 115)),
+                    min(255, int(acc[1] * 0.55 + 115)),
+                    min(255, int(acc[2] * 0.55 + 115)),
+                )
+                self.motion_trail.emit(
+                    self.x, self.rect.bottom,
+                    self.animator.get_image(),
+                    tint=trail_tint,
+                    base_alpha=68 if self.speed >= 250.0 else 48,
+                    max_age=0.14,
+                    interval=0.055 if self.speed >= 250.0 else 0.075,
+                )
 
         self.x += move_dx * move_speed * step_dt
         self.rect.centerx = int(round(self.x))
@@ -352,20 +379,22 @@ class Player:
             if dx != 0.0:
                 self.animator.set_facing(dx)
 
-        # 4. Continue queued 3-round burst (Bai's Bisaya Gun)
-        if self.burst_remaining > 0:
-            self.burst_timer -= dt
-            if self.burst_timer <= 0.0:
-                self._spawn_ranged_round(self.active_weapon, self.aim_angle, bullets_out, vfx_out)
-                self.burst_remaining -= 1
-                self.burst_timer = self.active_weapon.get("burst_interval", 0.06)
+        # 4. Continue queued 3-round burst (Bai's Bisaya Gun) & 5. Primary attack
+        if not allow_attack:
+            self.burst_remaining = 0
+        else:
+            if self.burst_remaining > 0:
+                self.burst_timer -= dt
+                if self.burst_timer <= 0.0:
+                    self._spawn_ranged_round(self.active_weapon, self.aim_angle, bullets_out, vfx_out)
+                    self.burst_remaining -= 1
+                    self.burst_timer = self.active_weapon.get("burst_interval", 0.06)
 
-        # 5. Trigger primary attack (Space or Left-Click)
-        if self.fire_cooldown <= 0.0 and self.burst_remaining == 0:
-            if keys[pygame.K_SPACE] or use_mouse_fire:
-                manual_pt = mouse_pos if use_mouse_fire else None
-                if self._perform_attack(targets, solid_rects, playfield, bullets_out, vfx_out, manual_pt):
-                    boss_phase_changed = True
+            if self.fire_cooldown <= 0.0 and self.burst_remaining == 0:
+                if keys[pygame.K_SPACE] or use_mouse_fire:
+                    manual_pt = mouse_pos if use_mouse_fire else None
+                    if self._perform_attack(targets, solid_rects, playfield, bullets_out, vfx_out, manual_pt):
+                        boss_phase_changed = True
 
         # 6. Update animation state cleanly
         if self.animator.state == "hit" and not self.animator.finished:
@@ -557,16 +586,19 @@ class Player:
     # Rendering (Entity Sprite + Held Weapon + Loadout HUD Plate)
     # -----------------------------------------------------------------------
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
-        # Fading cyan wind afterimages from MJ's Jett dashes
-        for ax, ay, surf, t in self.jett_afterimages:
-            surf.set_alpha(max(20, int(140 * (t / 0.22))))
-            surface.blit(surf, surf.get_rect(midbottom=(int(ax) + offset[0], int(ay) + 18 + offset[1])))
+        # Motion blur / velocity afterimage trail behind player (Jett dashes + rapid movement)
+        self.motion_trail.draw(surface, offset, y_pad=4)
 
         stealth = self.is_invisible
         if not stealth:
             shadow = self.assets.shadows["small"]
-            s_rect = shadow.get_rect(center=(self.rect.centerx + offset[0], self.rect.bottom + offset[1]))
-            surface.blit(shadow, s_rect)
+            stride_scale = 0.94 if (self.animator.state == "walk" and self.animator.frame_index in (1, 3)) else 1.02
+            draw_contact_shadow(
+                surface, shadow,
+                self.rect.centerx + offset[0],
+                self.rect.bottom + offset[1],
+                scale=stride_scale,
+            )
         else:
             # Subtle dark-violet stealth shimmer ring at feet
             shimmer = pygame.Rect(0, 0, 38, 14)

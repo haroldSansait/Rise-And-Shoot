@@ -39,6 +39,8 @@ class ProgressionState:
         self.sfx_volume: float = settings.DEFAULT_SFX_VOLUME
         self.muted: bool = False
         self.fullscreen: bool = False
+        # Ephemeral developer cheat toggle (always OFF on fresh launch, never written to save.json)
+        self.god_mode: bool = False
 
         self.load()
 
@@ -121,6 +123,24 @@ class ProgressionState:
         """Reset level/boss/mask unlocks back to Level 1 only while preserving settings."""
         self._reset_progression_fields()
         self.save()
+
+    def unlock_all_levels(self) -> None:
+        """Cheat action: immediately unlock Levels 1-5 and the Final Boss and persist."""
+        self.unlocked = [True, True, True, True, True]
+        self.boss_unlocked = True
+        self.save()
+
+    def restore_default_locks(self) -> None:
+        """Cheat action: restore canonical default progression (Level 1 unlocked, 2-5 & Boss locked)."""
+        self.unlocked = [True, False, False, False, False]
+        self.cleared = [False, False, False, False, False]
+        self.boss_unlocked = False
+        self.save()
+
+    def toggle_god_mode(self) -> bool:
+        """Toggle ephemeral session-only invincibility (defaults OFF every launch)."""
+        self.god_mode = not self.god_mode
+        return self.god_mode
 
     def claim_jareds_mask(self) -> None:
         """Record that the player defeated Jaredian General and claimed Jared's Mask."""

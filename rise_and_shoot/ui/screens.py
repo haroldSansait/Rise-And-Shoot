@@ -200,43 +200,142 @@ class GameOverScreen(_OverlayMenu):
         )
 
 
-class VictoryScreen(_OverlayMenu):
-    """Triggered when the Jaredian General is defeated and Jared's Mask is claimed."""
+class VictoryScreen:
+    """
+    Cinematic Victory Screen after defeating the Jaredian General & claiming Jared's Mask.
+    Displays triumph banner, Jared's Mask badge, and vessel summary with NO manual
+    credits button — auto-transitions smoothly after ~3.8s straight into the Vessel Ending!
+    """
+
+    AUTO_ADVANCE_SECONDS = 3.8
+    FADE_OUT_SECONDS = 0.55
 
     def __init__(self, assets) -> None:
-        super().__init__(
-            assets=assets,
-            title="VICTORY!",
-            subtitle="The Jaredian General has fallen. All sectors secured!",
-            options=[
-                ("Main Menu", "main_menu"),
-            ],
-            veil_rgba=(12, 22, 36, 212),
-            accent_color=settings.COLOR_AMBER,
-        )
-        # Dynamically size loot box & Victory panel so icon + full text fit with zero overflow
+        self.assets = assets
+        self.timer = 0.0
+        self.fading_out = False
+        self.fade_timer = 0.0
+        self.vessel_id = settings.DEFAULT_CHARACTER
+        self.run_seconds = 0.0
+
+        self._veil = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), pygame.SRCALPHA)
+        self._veil.fill((12, 22, 36, 212))
+        self._fade_surf = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT)).convert()
+        self._fade_surf.fill((6, 8, 16))
+
         self._loot_title_surf = self.assets.fonts["hud"].render("LOOT OBTAINED: JARED'S MASK", True, settings.COLOR_AMBER)
         self._loot_sub_surf = self.assets.fonts["small"].render(
             "Now displayed on the Sanctuary Lobby Trophy Stand!", True, settings.COLOR_CYAN
         )
+        # Pre-cached bold 15pt font for crisp single-line vessel summary inside inner box
+        self._summary_font = pygame.font.SysFont("consolas", 15, bold=True)
         icon_w = self.assets.jareds_mask_frames[0].get_width()
         max_text_w = max(self._loot_title_surf.get_width(), self._loot_sub_surf.get_width())
-        badge_w = max(480, icon_w + max_text_w + 56)
-        panel_w = max(580, badge_w + 64)
+        badge_w = max(500, icon_w + max_text_w + 56)
+        panel_w = max(648, badge_w + 80)
 
         cx = settings.SCREEN_WIDTH // 2
         cy = settings.SCREEN_HEIGHT // 2
-        self._panel_rect = pygame.Rect(0, 0, panel_w, 360)
+        self._panel_rect = pygame.Rect(0, 0, panel_w, 352)
         self._panel_rect.center = (cx, cy)
         self._loot_badge_rect = pygame.Rect(0, 0, badge_w, 66)
-        self._loot_badge_rect.center = (cx, self._panel_rect.top + 168)
-        self._button_rects[0].center = (cx, self._panel_rect.bottom - 76)
+        self._loot_badge_rect.center = (cx, self._panel_rect.top + 160)
+        self._summary_rect = pygame.Rect(self._panel_rect.x + 24, self._panel_rect.top + 212, self._panel_rect.w - 48, 46)
+
+    @property
+    def summary_box_rect(self) -> pygame.Rect:
+        """Inner summary box rect for layout verification."""
+        return self._summary_rect
+
+    def build_summary_lines(
+        self, char_id: str | None = None, run_seconds: float | None = None
+    ) -> tuple[pygame.font.Font, list[str], int]:
+        """Auto-fit vessel summary text strictly inside _summary_rect with >=16px side padding."""
+        cid = char_id if char_id in settings.CHARACTER_CONFIGS else self.vessel_id
+        secs_val = self.run_seconds if run_seconds is None else max(0.0, float(run_seconds))
+        char_cfg = settings.CHARACTER_CONFIGS[cid]
+        mins = int(secs_val) // 60
+        secs = int(secs_val) % 60
+        time_str = f"{mins:02d}:{secs:02d}" if secs_val > 0.5 else "COMPLETED"
+        single = f"VESSEL: {char_cfg['name']} ({char_cfg['title']})  |  BOSS TIME: {time_str}"
+        max_w = self._summary_rect.w - 32  # >= 16px horizontal padding on both sides
+
+        for cand_font in (self._summary_font, self.assets.fonts["small"]):
+            w = cand_font.size(single)[0]
+            if w <= max_w:
+                return (cand_font, [single], w)
+
+        # Safety two-line fallback if a future long title ever exceeds single-line budget
+        small_font = self.assets.fonts["small"]
+        line1 = f"VESSEL: {char_cfg['name']} ({char_cfg['title']})"
+        line2 = f"BOSS TIME: {time_str}"
+        max_line_w = max(small_font.size(line1)[0], small_font.size(line2)[0])
+        return (small_font, [line1, line2], max_line_w)
+
+    def reset(self, char_id: str = settings.DEFAULT_CHARACTER, run_seconds: float = 0.0) -> None:
+        self.timer = 0.0
+        self.fading_out = False
+        self.fade_timer = 0.0
+        self.vessel_id = char_id if char_id in settings.CHARACTER_CONFIGS else settings.DEFAULT_CHARACTER
+        self.run_seconds = max(0.0, float(run_seconds))
+
+    def handle_event(self, event: pygame.event.Event) -> str | None:
+        """Allow [SPACE / ENTER / CLICK] to trigger the smooth fade to Vessel Ending early."""
+        if self.fading_out:
+            return None
+        if event.type == pygame.KEYDOWN and event.key in (pygame.K_SPACE, pygame.K_RETURN):
+            self.assets.play_sfx("ui_select")
+            self.fading_out = True
+            self.fade_timer = 0.0
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self.assets.play_sfx("ui_select")
+            self.fading_out = True
+            self.fade_timer = 0.0
+        return None
+
+    def update(self, dt: float) -> str | None:
+        """Advance celebration timer; returns 'ending' once auto-transition fade finishes."""
+        self.timer += dt
+        if not self.fading_out and self.timer >= self.AUTO_ADVANCE_SECONDS:
+            self.fading_out = True
+            self.fade_timer = 0.0
+        if self.fading_out:
+            self.fade_timer += dt
+            if self.fade_timer >= self.FADE_OUT_SECONDS:
+                return "ending"
+        return None
 
     def draw(self, surface: pygame.Surface, has_jareds_mask: bool = True) -> None:
-        super().draw(surface)
+        surface.blit(self._veil, (0, 0))
         cx = self._panel_rect.centerx
+        panel = self._panel_rect
 
-        # Glowing "LOOT OBTAINED: JARED'S MASK" trophy callout badge (dynamically sized, zero overflow)
+        draw_beveled_panel(
+            surface,
+            panel,
+            fill_color=(22, 26, 42),
+            border_color=settings.COLOR_AMBER,
+            highlight_color=settings.COLOR_BEVEL_LIGHT,
+            shadow_color=(12, 15, 24),
+            corner_accents=True,
+            accent_color=settings.COLOR_AMBER,
+        )
+
+        # Header accent bar
+        header_bar = pygame.Rect(panel.x + 14, panel.y + 14, panel.w - 28, 52)
+        pygame.draw.rect(surface, (16, 20, 34), header_bar)
+        pygame.draw.rect(surface, settings.COLOR_AMBER, (header_bar.x, header_bar.bottom - 2, header_bar.w, 2))
+        title_shadow = self.assets.fonts["heading"].render("VICTORY!", True, settings.COLOR_OUTLINE)
+        title_surf = self.assets.fonts["heading"].render("VICTORY!", True, settings.COLOR_AMBER)
+        surface.blit(title_shadow, title_shadow.get_rect(center=(cx + 2, header_bar.centery + 2)))
+        surface.blit(title_surf, title_surf.get_rect(center=header_bar.center))
+
+        sub_surf = self.assets.fonts["body"].render(
+            "The Jaredian General has fallen. All sectors secured!", True, settings.COLOR_TEXT_DIM
+        )
+        surface.blit(sub_surf, sub_surf.get_rect(center=(cx, panel.top + 94)))
+
+        # Glowing "LOOT OBTAINED: JARED'S MASK" trophy callout badge
         if has_jareds_mask:
             badge_rect = self._loot_badge_rect
             pygame.draw.rect(surface, (28, 22, 36), badge_rect)
@@ -251,15 +350,42 @@ class VictoryScreen(_OverlayMenu):
             surface.blit(self._loot_title_surf, (text_x, badge_rect.y + 11))
             surface.blit(self._loot_sub_surf, (text_x, badge_rect.y + 38))
 
-        credits_txt = self.assets.fonts["small"].render(
-            "INVASION ENDED  //  All unlocks & trophy preserved in session",
+        # Run Summary Strip (Vessel Used + Clear Time) — auto-fitted strictly inside inner box
+        char_cfg = settings.CHARACTER_CONFIGS[self.vessel_id]
+        summary_rect = self._summary_rect
+        pygame.draw.rect(surface, (16, 20, 34), summary_rect)
+        pygame.draw.rect(surface, char_cfg["accent"], summary_rect, 1)
+        sum_font, sum_lines, _ = self.build_summary_lines()
+        if len(sum_lines) == 1:
+            sum_txt = sum_font.render(sum_lines[0], True, char_cfg["accent"])
+            surface.blit(sum_txt, sum_txt.get_rect(center=summary_rect.center))
+        else:
+            line_h = 18
+            start_y = summary_rect.centery - (len(sum_lines) * line_h) // 2 + line_h // 2
+            for idx, line in enumerate(sum_lines):
+                l_surf = sum_font.render(line, True, char_cfg["accent"])
+                surface.blit(l_surf, l_surf.get_rect(center=(summary_rect.centerx, start_y + idx * line_h)))
+
+        # Subtle bottom continue hint + sleek golden auto-advance progress bar
+        hint = self.assets.fonts["small"].render(
+            "[SPACE / ENTER] Continue",
             True,
-            settings.COLOR_CYAN,
+            settings.COLOR_TEXT_DIM,
         )
-        surface.blit(
-            credits_txt,
-            credits_txt.get_rect(center=(cx, self._panel_rect.bottom - 22)),
-        )
+        surface.blit(hint, hint.get_rect(center=(cx, panel.bottom - 38)))
+
+        prog_w = panel.w - 72
+        prog_rect = pygame.Rect(panel.x + 36, panel.bottom - 18, prog_w, 6)
+        pygame.draw.rect(surface, (14, 18, 28), prog_rect)
+        ratio = min(1.0, self.timer / max(0.01, self.AUTO_ADVANCE_SECONDS))
+        fill_w = int(round(prog_w * ratio))
+        if fill_w > 0:
+            pygame.draw.rect(surface, settings.COLOR_AMBER, (prog_rect.x, prog_rect.y, fill_w, prog_rect.h))
+
+        if self.fading_out:
+            fa = int(round(255.0 * min(1.0, self.fade_timer / self.FADE_OUT_SECONDS)))
+            self._fade_surf.set_alpha(max(0, min(255, fa)))
+            surface.blit(self._fade_surf, (0, 0))
 
 
 # ---------------------------------------------------------------------------
@@ -567,28 +693,9 @@ class SettingsScreen:
 # Credits Overlay Screen (Development Team, BGM, SFX & Art Credits)
 # ---------------------------------------------------------------------------
 class CreditsScreen:
-    """Scrollable beveled arcade Credits screen displaying team & asset licenses."""
+    """Scrollable beveled arcade Credits screen reading from settings.CREDITS_SECTIONS."""
 
-    SECTIONS = [
-        ("DEVELOPMENT TEAM", settings.COLOR_AMBER, [
-            "Vinz Avila",
-            "Dale Clarence Mago",
-            "Harold Kent Sansait",
-            "Mark Joseph Songcog",
-        ]),
-        ("BACKGROUND MUSIC (BGM)", settings.COLOR_CYAN, [
-            "8bit Bossa  —  Joth  (CC0)",
-            "Battle in the Winter  —  jobromedia  (CC-BY 3.0)",
-            "Orbital Colossus  —  Matthew Pablo  (CC-BY 3.0)",
-        ]),
-        ("SOUND EFFECTS (SFX)", settings.COLOR_LIME, [
-            "RPG Pixel SFX Pack (35 cues)  —  Helton Yan  (CC-BY 4.0)",
-        ]),
-        ("SPRITES, TILES & VFX", settings.COLOR_VIOLET, [
-            "16-bit pixel art generated with Gemini (Neon)",
-            "Baked offline via tools/generate_assets.py   (CC0)",
-        ]),
-    ]
+    SECTIONS = settings.CREDITS_SECTIONS
 
     def __init__(self, assets) -> None:
         self.assets = assets
@@ -828,4 +935,192 @@ class ControlsScreen:
             settings.COLOR_TEXT_DIM,
         )
         surface.blit(hint, hint.get_rect(center=(cx, panel.bottom - 11)))
+
+
+# ---------------------------------------------------------------------------
+# Developer / Cheats Popup Modal (Unlock All, Restore Locks, Boss Warp, God Mode)
+# ---------------------------------------------------------------------------
+class CheatsPopup:
+    """Centered modal popup over dimmed backdrop for level unlock & boss testing."""
+
+    ROW_UNLOCK_ALL = 0
+    ROW_LOCK_RESET = 1
+    ROW_WARP_BOSS = 2
+    ROW_GOD_MODE = 3
+    ROW_CLOSE = 4
+    TOTAL_ROWS = 5
+
+    def __init__(self, assets) -> None:
+        self.assets = assets
+        self.is_open = False
+        self.selected_index = 0
+        self.timer = 0.0
+        self.feedback_text = ""
+        self.feedback_color = settings.COLOR_LIME
+        self.feedback_timer = 0.0
+
+        self._veil = pygame.Surface((settings.SCREEN_WIDTH, settings.SCREEN_HEIGHT), pygame.SRCALPHA)
+        self._veil.fill((8, 10, 20, 205))
+
+        cx = settings.SCREEN_WIDTH // 2
+        cy = settings.SCREEN_HEIGHT // 2
+        self._panel_rect = pygame.Rect(0, 0, 560, 476)
+        self._panel_rect.center = (cx, cy)
+
+        self._button_rects: list[pygame.Rect] = []
+        btn_w, btn_h = 392, 44
+        start_y = self._panel_rect.top + 148
+        for idx in range(self.TOTAL_ROWS):
+            r = pygame.Rect(0, 0, btn_w, btn_h)
+            r.center = (cx, start_y + idx * 56)
+            self._button_rects.append(r)
+
+    def open(self) -> None:
+        self.is_open = True
+        self.selected_index = 0
+        self.timer = 0.0
+        self.feedback_text = ""
+        self.feedback_timer = 0.0
+
+    def close(self) -> None:
+        self.is_open = False
+
+    def set_feedback(self, text: str, color: tuple[int, int, int] = settings.COLOR_LIME, duration: float = 2.6) -> None:
+        self.feedback_text = text
+        self.feedback_color = color
+        self.feedback_timer = duration
+
+    def update(self, dt: float) -> None:
+        if not self.is_open:
+            return
+        self.timer += dt
+        if self.feedback_timer > 0.0:
+            self.feedback_timer = max(0.0, self.feedback_timer - dt)
+            if self.feedback_timer == 0.0:
+                self.feedback_text = ""
+
+    def _activate_row(self, idx: int) -> str:
+        actions = [
+            "unlock_all",
+            "restore_locks",
+            "warp_boss",
+            "toggle_god_mode",
+            "close",
+        ]
+        return actions[idx]
+
+    def handle_event(self, event: pygame.event.Event) -> str | None:
+        """Return 'unlock_all', 'restore_locks', 'warp_boss', 'toggle_god_mode', 'close', or None."""
+        if not self.is_open:
+            return None
+
+        if event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self.assets.play_sfx("ui_select")
+                self.close()
+                return "close"
+            if event.key in (pygame.K_UP, pygame.K_w):
+                self.selected_index = (self.selected_index - 1) % self.TOTAL_ROWS
+                self.assets.play_sfx("ui_move")
+            elif event.key in (pygame.K_DOWN, pygame.K_s):
+                self.selected_index = (self.selected_index + 1) % self.TOTAL_ROWS
+                self.assets.play_sfx("ui_move")
+            elif event.key in (pygame.K_RETURN, pygame.K_SPACE):
+                self.assets.play_sfx("ui_select")
+                act = self._activate_row(self.selected_index)
+                if act == "close":
+                    self.close()
+                return act
+
+        elif event.type == pygame.MOUSEMOTION:
+            for idx, rect in enumerate(self._button_rects):
+                if rect.inflate(16, 4).collidepoint(event.pos):
+                    if self.selected_index != idx:
+                        self.selected_index = idx
+                        self.assets.play_sfx("ui_move")
+                    break
+
+        elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            for idx, rect in enumerate(self._button_rects):
+                if rect.inflate(16, 4).collidepoint(event.pos):
+                    self.selected_index = idx
+                    self.assets.play_sfx("ui_select")
+                    act = self._activate_row(idx)
+                    if act == "close":
+                        self.close()
+                    return act
+        return None
+
+    def draw(self, surface: pygame.Surface, progression) -> None:
+        if not self.is_open:
+            return
+        surface.blit(self._veil, (0, 0))
+        cx = settings.SCREEN_WIDTH // 2
+        panel = self._panel_rect
+
+        draw_beveled_panel(
+            surface,
+            panel,
+            fill_color=(20, 24, 40),
+            border_color=settings.COLOR_AMBER,
+            highlight_color=settings.COLOR_BEVEL_LIGHT,
+            shadow_color=(10, 12, 22),
+            corner_accents=True,
+            accent_color=settings.COLOR_CYAN,
+        )
+
+        # Header
+        hdr = pygame.Rect(panel.x + 14, panel.y + 14, panel.w - 28, 50)
+        pygame.draw.rect(surface, (14, 18, 32), hdr)
+        pygame.draw.rect(surface, settings.COLOR_AMBER, (hdr.x, hdr.bottom - 2, hdr.w, 2))
+        t_surf = self.assets.fonts["heading"].render("DEVELOPER / CHEATS MENU", True, settings.COLOR_AMBER)
+        surface.blit(t_surf, t_surf.get_rect(center=hdr.center))
+
+        sub = self.assets.fonts["small"].render("For testing & boss showcase", True, settings.COLOR_TEXT_DIM)
+        surface.blit(sub, sub.get_rect(center=(cx, panel.y + 82)))
+
+        # Status badge (live feedback or current unlock/god-mode status)
+        if self.feedback_text:
+            badge_txt = self.feedback_text
+            badge_col = self.feedback_color
+            badge_bg = (18, 38, 28) if badge_col == settings.COLOR_LIME else (42, 28, 18)
+        else:
+            unlocked_cnt = sum(1 for u in progression.unlocked if u)
+            boss_tag = "BOSS READY" if progression.boss_unlocked else "BOSS LOCKED"
+            badge_txt = f"STATUS: {unlocked_cnt}/5 SECTORS  |  {boss_tag}"
+            badge_col = settings.COLOR_CYAN
+            badge_bg = (16, 24, 38)
+
+        b_surf = self.assets.fonts["small"].render(badge_txt, True, badge_col)
+        b_rect = pygame.Rect(panel.x + 40, panel.y + 96, panel.w - 80, 24)
+        pygame.draw.rect(surface, badge_bg, b_rect)
+        pygame.draw.rect(surface, badge_col, b_rect, 1)
+        surface.blit(b_surf, b_surf.get_rect(center=b_rect.center))
+
+        god_label = f"INVINCIBILITY: {'ON' if progression.god_mode else 'OFF'}"
+        rows = [
+            ("UNLOCK ALL LEVELS", settings.COLOR_LIME),
+            ("LOCK LEVELS / RESET UNLOCKS", settings.COLOR_AMBER),
+            ("WARP TO BOSS FIGHT", settings.COLOR_CRIMSON),
+            (god_label, settings.COLOR_VIOLET if progression.god_mode else settings.COLOR_CYAN),
+            ("CLOSE [ESC]", settings.COLOR_CYAN),
+        ]
+        for idx, (label, acc) in enumerate(rows):
+            draw_arcade_button(
+                surface,
+                self._button_rects[idx],
+                label,
+                self.assets.fonts["hud"],
+                selected=(idx == self.selected_index),
+                timer=self.timer,
+                accent_color=acc,
+                nudge=4,
+            )
+
+        hint = self.assets.fonts["small"].render(
+            "Up/Down + Enter or Click  |  Esc: Close Popup",
+            True,
+            settings.COLOR_TEXT_DIM,
+        )
+        surface.blit(hint, hint.get_rect(center=(cx, panel.bottom - 16)))
 

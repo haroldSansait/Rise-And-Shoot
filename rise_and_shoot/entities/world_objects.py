@@ -9,6 +9,7 @@ import math
 import pygame
 
 from core import settings
+from core.effects import draw_contact_shadow
 
 
 # ---------------------------------------------------------------------------
@@ -77,9 +78,13 @@ class Bullet:
     ) -> None:
         self.x = x
         self.y = y
-        self.vx = vx
-        self.vy = vy
-        self.speed = math.hypot(vx, vy)
+        self.vx = float(vx)
+        self.vy = float(vy)
+        self.speed = math.hypot(self.vx, self.vy)
+        if self.speed < 1.0:
+            self.vx = 420.0
+            self.vy = 0.0
+            self.speed = 420.0
         self.owner = owner  # "player" or "enemy"
         self.damage = damage
         self.kind = kind if kind else ("pistol" if owner == "player" else "enemy")
@@ -154,10 +159,33 @@ class Bullet:
             self.alive = False
 
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
+        cx = int(self.x) + offset[0]
+        cy = int(self.y) + offset[1]
+
+        # Elongated directional motion blur streak behind fast projectiles / kunai / sniper / missiles
+        if self.speed >= 520.0 or self.kind in ("sniper", "jett_kunai", "boss_pistol", "boss_missile"):
+            inv_s = 1.0 / max(1.0, self.speed)
+            nx, ny = self.vx * inv_s, self.vy * inv_s
+            streak_len = 26.0 if self.kind in ("sniper", "jett_kunai") else 16.0
+            if self.kind in ("jett_kunai",):
+                c_outer, c_inner = settings.COLOR_CYAN, settings.COLOR_WHITE
+            elif self.kind == "sniper":
+                c_outer, c_inner = settings.COLOR_VIOLET, settings.COLOR_WHITE
+            elif self.kind in ("boss_pistol", "boss_missile"):
+                c_outer, c_inner = settings.COLOR_CRIMSON, settings.COLOR_AMBER
+            else:
+                c_outer, c_inner = settings.COLOR_AMBER, settings.COLOR_WHITE
+            tail_x = int(round(cx - nx * streak_len))
+            tail_y = int(round(cy - ny * streak_len))
+            mid_x = int(round(cx - nx * (streak_len * 0.55)))
+            mid_y = int(round(cy - ny * (streak_len * 0.55)))
+            pygame.draw.line(surface, c_outer, (tail_x, tail_y), (cx, cy), 3)
+            pygame.draw.line(surface, c_inner, (mid_x, mid_y), (cx, cy), 1)
+
         img = self.frames[self.frame_index]
         if self.rotate_to_vel:
             img = pygame.transform.rotate(img, self.angle_deg)
-        rect = img.get_rect(center=(int(self.x) + offset[0], int(self.y) + offset[1]))
+        rect = img.get_rect(center=(cx, cy))
         surface.blit(img, rect)
 
 
@@ -252,6 +280,7 @@ class MachineryProp:
     def __init__(self, col: int, row: int, variant: str, assets) -> None:
         ts = settings.TILE_SIZE
         self.rect = pygame.Rect(col * ts, settings.HUD_HEIGHT + row * ts, ts, ts)
+        self.assets = assets
         self.frames = assets.dungeon_props["machinery"][variant]
         self.timer = (col * 0.17 + row * 0.23) % 1.0
         self.fps = 6.0 if variant == "turbine" else 4.0
@@ -260,6 +289,10 @@ class MachineryProp:
         self.timer += dt
 
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
+        draw_contact_shadow(
+            surface, self.assets.shadows["medium"],
+            self.rect.centerx + offset[0], self.rect.bottom + offset[1] - 1,
+        )
         idx = int(self.timer * self.fps) % len(self.frames)
         surface.blit(self.frames[idx], (self.rect.x + offset[0], self.rect.y + offset[1]))
 
@@ -270,6 +303,7 @@ class HeartPickup:
     def __init__(self, x: float, y: float, assets) -> None:
         self.x = float(x)
         self.y = float(y)
+        self.assets = assets
         self.rect = pygame.Rect(0, 0, 28, 28)
         self.rect.center = (int(self.x), int(self.y))
         self.frames = assets.dungeon_props["heart_pickup"]
@@ -281,7 +315,14 @@ class HeartPickup:
 
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
         idx = int(self.timer * 4.0) % len(self.frames)
-        bob = int(round(math.sin(self.timer * 5.0) * 2))
+        bob_f = math.sin(self.timer * 5.0)
+        bob = int(round(bob_f * 2.5))
+        draw_contact_shadow(
+            surface, self.assets.shadows["small"],
+            int(self.x) + offset[0], int(self.y) + 12 + offset[1],
+            scale=0.72 - bob_f * 0.08,
+            alpha=185,
+        )
         img = self.frames[idx]
         surface.blit(img, img.get_rect(center=(int(self.x) + offset[0], int(self.y) + bob + offset[1])))
 
@@ -320,6 +361,11 @@ class DestructibleCrate:
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
         if not self.alive:
             return
+        draw_contact_shadow(
+            surface, self.assets.shadows["medium"],
+            self.rect.centerx + offset[0], self.rect.bottom + offset[1] - 1,
+            scale=0.92,
+        )
         props = self.assets.dungeon_props
         if self.hit_flash_timer > 0.0:
             img = props["crate_flash"]
@@ -374,6 +420,11 @@ class ExplosiveBarrel:
     def draw(self, surface: pygame.Surface, offset: tuple[int, int]) -> None:
         if not self.alive:
             return
+        draw_contact_shadow(
+            surface, self.assets.shadows["small"],
+            self.rect.centerx + offset[0], self.rect.bottom + offset[1] - 2,
+            scale=1.1,
+        )
         props = self.assets.dungeon_props
         flash = (self.hit_flash_timer > 0.0) or (self.lit and int(self.fuse_timer * 30.0) % 2 == 0)
         img = props["barrel_flash"] if flash else props["barrel_idle"]

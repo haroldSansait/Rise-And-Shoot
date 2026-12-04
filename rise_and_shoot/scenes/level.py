@@ -12,6 +12,11 @@ import pygame
 
 from core import settings
 from core.camera import Camera
+from core.effects import (
+    HitBlurController,
+    compute_wall_drop_shadows,
+    draw_wall_drop_shadows,
+)
 from entities.abilities import AbilityManager
 from entities.enemies import Enemy
 from entities.player import Player
@@ -49,11 +54,13 @@ class Level:
         assets,
         char_id: str = settings.DEFAULT_CHARACTER,
         starting_hp: float | None = None,
+        god_mode: bool = False,
     ) -> None:
         self.level_num = level_num
         self.config = settings.LEVEL_CONFIGS[level_num]
         self.assets = assets
         self.char_id = char_id
+        self.god_mode = bool(god_mode)
 
         grid = self.config["map_grid"]
         self.map_rows = len(grid)
@@ -84,9 +91,13 @@ class Level:
 
         self._parse_map_grid(player_spawn)
         self._rebuild_solid_rects()
+        self._wall_shadows_south, self._wall_shadows_east = compute_wall_drop_shadows(grid)
 
-        self.player = Player(self._player_spawn, assets, char_id=char_id, starting_hp=starting_hp)
+        self.player = Player(
+            self._player_spawn, assets, char_id=char_id, starting_hp=starting_hp, god_mode=self.god_mode
+        )
         self.camera.snap_to(self.player.x, self.player.y)
+        self.hit_blur = HitBlurController(self.viewport_rect.w, self.viewport_rect.h)
 
         self.abilities = AbilityManager(assets)
         self.enemies: list[Enemy] = []
@@ -272,6 +283,7 @@ class Level:
         if math.hypot(self.player.rect.centerx - cx, self.player.rect.centery - cy) <= rad:
             if self.player.take_damage(1):
                 self.camera.trigger_shake(0.22, 6)
+                self.hit_blur.trigger(1.1)
 
         self._rebuild_solid_rects()
 
@@ -325,6 +337,12 @@ class Level:
         mouse_pos: tuple[int, int] | None = None,
     ) -> str | None:
         """Advance level simulation by dt. Returns 'cleared', 'game_over', or None."""
+        sim_dt = self.hit_blur.step_timers(dt)
+        if sim_dt <= 0.0:
+            self.camera.update(dt, self.player.x, self.player.y)
+            return None
+        dt = sim_dt
+
         if self.hint_timer > 0.0:
             self.hint_timer = max(0.0, self.hint_timer - dt)
         if self.callout_timer > 0.0:
@@ -393,6 +411,7 @@ class Level:
             if trap.is_active and self.player.rect.colliderect(trap.damage_rect):
                 if self.player.take_damage(1):
                     self.trigger_shake(0.18, 5)
+                    self.hit_blur.trigger(1.0)
 
         # 5. Enemies & contact damage
         for enemy in self.enemies:
@@ -400,6 +419,7 @@ class Level:
             if not enemy.dying and enemy.alive and self.player.rect.colliderect(enemy.rect):
                 if self.player.take_damage(enemy.contact_damage):
                     self.trigger_shake(0.18, 5)
+                    self.hit_blur.trigger(1.0)
 
         # 6. Bullets & collisions (static walls, crates, barrels, enemies, player)
         props_changed = False
@@ -459,6 +479,7 @@ class Level:
                     bullet.alive = False
                     if self.player.take_damage(bullet.damage):
                         self.trigger_shake(0.18, 5)
+                        self.hit_blur.trigger(1.0)
                     if len(self.vfx) < settings.MAX_ACTIVE_VFX:
                         self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
 
@@ -552,6 +573,11 @@ class Level:
             for col_idx in range(min_c, max_c + 1):
                 x = col_idx * ts + offset[0]
                 surface.blit(floor_tiles[floor_row[col_idx]], (x, y))
+
+        # 1b. Architectural Wall Drop Shadows (2.5D depth along southern & eastern wall edges)
+        draw_wall_drop_shadows(
+            surface, self.assets, self._wall_shadows_south, self._wall_shadows_east, offset, view_rect
+        )
 
         # 2. Floor traps, Exit Portal, Pickups & Wave Spawn Telegraphs
         for trap in self.traps:
@@ -649,11 +675,19 @@ class Level:
             draw_pixel_crosshair(surface, self.mouse_pos)
 
         surface.set_clip(None)
+        # Impact Hit Blur applied over world viewport ONLY (HUD & HP bar drawn after stay razor-sharp!)
+        self.hit_blur.draw(surface, self.viewport_rect)
         self.low_hp_overlay.draw(surface)
 
         # 10. Pinned Top 64px HUD, Loadout Plate, Intro Badge & Level 1 Tutorial
         self._draw_hud(surface)
         self.player.draw_loadout_hud(surface)
+        if self.player.god_mode:
+            gm_surf = self.assets.fonts["small"].render("GOD MODE ON", True, settings.COLOR_AMBER)
+            gm_rect = gm_surf.get_rect(bottomright=(settings.SCREEN_WIDTH - 14, settings.SCREEN_HEIGHT - 14)).inflate(14, 8)
+            pygame.draw.rect(surface, (28, 20, 14), gm_rect)
+            pygame.draw.rect(surface, settings.COLOR_AMBER, gm_rect, 1)
+            surface.blit(gm_surf, gm_surf.get_rect(center=gm_rect.center))
         self.intro_badge.draw(surface)
         if self.tutorial is not None:
             self.tutorial.draw(surface)
