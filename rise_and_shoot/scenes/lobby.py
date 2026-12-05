@@ -298,6 +298,7 @@ class Lobby:
         """Called when entering the Lobby from Main Menu, Intro Cutscene, or Level Select."""
         self.seq_state = None
         self.seq_target_id = None
+        self.nearby_vessel = None
         self.portal_warn_cd = 0.0
         self.toast_text = ""
         self.toast_timer = 0.0
@@ -524,6 +525,7 @@ class Lobby:
                 self.weapon_slot = 0
                 self.seq_state = None
                 self.seq_target_id = None
+                self.nearby_vessel = None
                 cfg = settings.CHARACTER_CONFIGS[self.possessed_char]
                 self._show_toast(f"Possessed {cfg['name']}! Enter the top Sector Portal to deploy.", 2.8)
             return None

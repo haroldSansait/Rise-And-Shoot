@@ -585,6 +585,11 @@ class AssetManager:
             if self._bgm_current == track_key and self._bgm_state in ("playing", "fading_in"):
                 self._bgm_target = track_key
                 return
+            if self._bgm_current == track_key and self._bgm_state == "fading_out" and self._bgm_fade_level > 0.0:
+                self._bgm_target = track_key
+                self._bgm_fade_time = max(0.05, fade_time)
+                self._bgm_state = "fading_in"
+                return
 
         self._bgm_target = track_key
         self._bgm_fade_time = max(0.05, fade_time)

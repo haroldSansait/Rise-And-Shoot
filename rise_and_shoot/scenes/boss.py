@@ -653,12 +653,39 @@ class BossFight:
                 if math.hypot(other.rect.centerx - cx, other.rect.centery - cy) <= rad:
                     other.ignite(settings.BARREL_CHAIN_FUSE)
 
-        if math.hypot(self.player.rect.centerx - cx, self.player.rect.centery - cy) <= rad:
+        if self.sub_state == "COMBAT" and math.hypot(self.player.rect.centerx - cx, self.player.rect.centery - cy) <= rad:
             if self.player.take_damage(1):
                 self.trigger_shake(0.22, 6)
                 self.hit_blur.trigger(1.1)
 
         self._rebuild_solid_rects()
+
+    def _find_safe_mask_pos(self, x: float, y: float) -> tuple[float, float]:
+        """Snap/nudge the 44x44 Jared's Mask drop to the nearest open spot outside solid_rects."""
+        mask_size = 44
+        half = mask_size // 2
+        inner = self.playfield.inflate(
+            -(settings.TILE_SIZE * 2 + mask_size),
+            -(settings.TILE_SIZE * 2 + mask_size),
+        )
+        cx = max(float(inner.left + half), min(float(inner.right - half), float(x)))
+        cy = max(float(inner.top + half), min(float(inner.bottom - half), float(y)))
+        test_rect = pygame.Rect(0, 0, mask_size, mask_size)
+        test_rect.center = (int(round(cx)), int(round(cy)))
+        if not any(test_rect.colliderect(s) for s in self.solid_rects):
+            return (cx, cy)
+
+        for radius in (16.0, 32.0, 48.0, 64.0, 80.0, 96.0, 120.0, 144.0, 192.0):
+            for step in range(16):
+                ang = step * (math.tau / 16.0)
+                tx = max(float(inner.left + half), min(float(inner.right - half), cx + math.cos(ang) * radius))
+                ty = max(float(inner.top + half), min(float(inner.bottom - half), cy + math.sin(ang) * radius))
+                test_rect.center = (int(round(tx)), int(round(ty)))
+                if not any(test_rect.colliderect(s) for s in self.solid_rects):
+                    return (tx, ty)
+
+        # Fallback: center of Row 6 (open arena lane)
+        return (float(self.playfield.centerx), float(self.playfield.top + settings.TILE_SIZE * 6.5))
 
     def _explode_missile(self, bullet: Bullet) -> None:
         """Detonate an explosive Boss missile with blast radius damage."""
@@ -742,9 +769,15 @@ class BossFight:
 
         for crate in self.crates:
             crate.update(dt)
-        for barrel in list(self.barrels):
-            if barrel.update(dt):
-                self._detonate_barrel(barrel)
+        if self.sub_state == "COMBAT":
+            for barrel in list(self.barrels):
+                if barrel.update(dt):
+                    self._detonate_barrel(barrel)
+            if self.sub_state == "PHASE_TRANSITION":
+                self.crates = [c for c in self.crates if c.alive]
+                self.barrels = [b for b in self.barrels if b.alive]
+                self._rebuild_solid_rects()
+                return None
         for p in self.pickups:
             p.update(dt)
             if p.alive and self.player.rect.colliderect(p.rect):
@@ -792,6 +825,9 @@ class BossFight:
             mouse_firing=mouse_firing,
         ):
             self._on_boss_phase_change()
+            if self.sub_state == "PHASE_TRANSITION":
+                self.camera.update(dt, self.player.x, self.player.y)
+                return None
 
         self.camera.update(dt, self.player.x, self.player.y)
 
@@ -802,6 +838,8 @@ class BossFight:
             self.trigger_shake(0.12, 3)
         if ab_phase:
             self._on_boss_phase_change()
+            if self.sub_state == "PHASE_TRANSITION":
+                return None
 
         self.boss.update(dt, self.player, self.solid_rects, self.playfield, self.bullets, self.minions)
         if self.boss.groom_just_triggered:
@@ -900,6 +938,8 @@ class BossFight:
                         self._detonate_barrel(barrel)
                         props_changed = True
                     break
+            if self.sub_state == "PHASE_TRANSITION":
+                break
             if hit_prop:
                 continue
 
@@ -910,9 +950,11 @@ class BossFight:
                         phase_changed = self.boss.take_damage(bullet.damage, self.vfx)
                         if len(self.vfx) < settings.MAX_ACTIVE_VFX:
                             self.vfx.append(OneShotVFX(bullet.x, bullet.y, "impact", self.assets))
+                        bullet.register_hit(bid)
                         if phase_changed:
                             self._on_boss_phase_change()
-                        bullet.register_hit(bid)
+                            if self.sub_state == "PHASE_TRANSITION":
+                                break
                         if not bullet.alive:
                             continue
 
@@ -965,10 +1007,14 @@ class BossFight:
             self.aerial_strikes.clear()
             self.bullets.clear()
             self.player.burst_remaining = 0
+            for barrel in self.barrels:
+                barrel.lit = False
+                barrel.fuse_timer = 0.0
             self.abilities.npa_soldiers.clear()
             self.abilities.volcanoes.clear()
             self.abilities.meteors.clear()
-            self.mask_drop = JaredsMaskDrop(self.boss.x, self.boss.y, self.assets)
+            mask_x, mask_y = self._find_safe_mask_pos(self.boss.x, self.boss.y)
+            self.mask_drop = JaredsMaskDrop(mask_x, mask_y, self.assets)
             self.callout_text = "JAREDIAN GENERAL DEFEATED! CLAIM JARED'S MASK!"
             self.callout_timer = 4.0
 

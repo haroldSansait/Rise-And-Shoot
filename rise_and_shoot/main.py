@@ -264,6 +264,7 @@ def main() -> None:
                     progression.restore_default_locks()
                     intro_played = False
                     selected_character = None
+                    main_menu.set_character(settings.DEFAULT_CHARACTER)
                     cheats_popup.set_feedback("LEVEL LOCKS RESTORED (LV 1 ONLY)", settings.COLOR_AMBER)
                     assets.play_sfx("sfx_cheat_unlock")
                 elif c_act == "warp_boss":
@@ -328,6 +329,7 @@ def main() -> None:
                     progression.reset_progress()
                     intro_played = False
                     selected_character = None
+                    main_menu.set_character(settings.DEFAULT_CHARACTER)
                 elif action == "back":
                     state = settings_return_state
                 sync_settings_to_save()
@@ -410,7 +412,10 @@ def main() -> None:
                     active_boss.handle_event(event)
 
             elif state == "PAUSED":
+                prev_muted = assets.muted
                 action = pause_screen.handle_event(event)
+                if assets.muted != prev_muted:
+                    sync_settings_to_save()
                 if action == "resume":
                     state = paused_from
                 elif action == "controls":

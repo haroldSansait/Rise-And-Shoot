@@ -102,7 +102,7 @@ class NPASoldier:
                 self._fire(bullets_out, vfx_out)
         elif self.retarget_timer <= 0.0:
             self.retarget_timer = random.uniform(0.8, 1.5)
-            ang = random.uniform(0.0, math.tau)
+            ang = random.uniform(-math.pi, math.pi)
             self.move_dir = (math.cos(ang), math.sin(ang))
             self.aim_angle = ang
             self.animator.set_facing(self.move_dir[0])

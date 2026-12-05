@@ -522,13 +522,15 @@ class JaredianGeneral:
             self.groom_timer = max(0.0, self.groom_timer - dt)
         if self.groom_anim_timer > 0.0:
             self.groom_anim_timer = max(0.0, self.groom_anim_timer - dt)
-        self.motion_trail.update(dt)
 
         if self.dying:
             self.animator.update(dt)
             if self.animator.finished:
                 self.alive = False
             return
+
+        # Ensure expanded hitbox (e.g. Phase 1 -> 2 Mech upgrade) never stays embedded in solids
+        self._push_out_of_solids(solid_rects, playfield)
 
         # Groom cooldown ticks once fight is underway (late P1 or P2/P3)
         if self.groom_casts < int(self.stats["groom_max_casts"]) and (self.hp_ratio <= 0.85 or self.phase >= 2):
@@ -539,17 +541,19 @@ class JaredianGeneral:
         # True Stealth Invisibility: Boss cannot target Dale while Dark Mode is active
         if getattr(player, "is_invisible", False):
             self.confused = True
-            self.pistol_telegraph_timer = 0.0
+            if self.pistol_telegraph_timer > 0.0:
+                self.pistol_telegraph_timer = 0.0
+                self.attack_timer = max(self.attack_timer, float(self.stats["p1_cooldown"]))
             if self.dash_state != "normal":
                 self.dash_state = "normal"
-            self.x += self.stride_dir * 65.0 * dt
+                self.attack_timer = max(self.attack_timer, self._get_p3_cooldown())
             min_x = playfield.left + settings.TILE_SIZE * 2.5
             max_x = playfield.right - settings.TILE_SIZE * 2.5
             if self.x <= min_x:
-                self.x, self.stride_dir = min_x, 1.0
+                self.stride_dir = 1.0
             elif self.x >= max_x:
-                self.x, self.stride_dir = max_x, -1.0
-            self.rect.center = (int(round(self.x)), int(round(self.y)))
+                self.stride_dir = -1.0
+            self._move_boss(self.stride_dir, 0.0, 65.0, dt, solid_rects, playfield)
             self.animator.set_facing(self.stride_dir)
             self.animator.set_state("walk")
             self.animator.update(dt * 0.7)
@@ -605,17 +609,28 @@ class JaredianGeneral:
                 mx, my = -dy * self.stride_dir, dx * self.stride_dir
             self._move_boss(mx, my, speed, dt, solid_rects, playfield)
         else:
-            self.x += self.stride_dir * speed * dt
             min_x = playfield.left + settings.TILE_SIZE * 2.5
             max_x = playfield.right - settings.TILE_SIZE * 2.5
             if self.x <= min_x:
-                self.x, self.stride_dir = min_x, 1.0
+                self.stride_dir = 1.0
             elif self.x >= max_x:
-                self.x, self.stride_dir = max_x, -1.0
-            target_y = playfield.top + settings.TILE_SIZE * (4.2 if self.phase == 2 else 5.2)
-            if abs(self.y - target_y) > 4.0:
-                self.y += (1.0 if target_y > self.y else -1.0) * speed * 0.55 * dt
-            self.rect.center = (int(round(self.x)), int(round(self.y)))
+                self.stride_dir = -1.0
+            target_y = playfield.top + settings.TILE_SIZE * (2.2 if self.phase == 2 else 6.15)
+            move_dx = self.stride_dir
+            dy_ratio = 0.0
+            if self.phase == 2 and self.y < playfield.top + settings.TILE_SIZE * 5.85:
+                # If trapped in top-left/top-right side pocket behind Row 2 M / Row 4 C, route down & inward
+                if self.x < playfield.left + settings.TILE_SIZE * 4.65:
+                    self.stride_dir = 1.0
+                    move_dx = 0.55
+                    dy_ratio = 0.85
+                elif self.x > playfield.right - settings.TILE_SIZE * 4.65:
+                    self.stride_dir = -1.0
+                    move_dx = -0.55
+                    dy_ratio = 0.85
+            if dy_ratio == 0.0 and abs(self.y - target_y) > 4.0:
+                dy_ratio = 0.55 if target_y > self.y else -0.55
+            self._move_boss(move_dx, dy_ratio, speed, dt, solid_rects, playfield)
             if self.phase == 3 or self.is_groom_buffed:
                 self.motion_trail.emit(
                     self.x, self.rect.bottom,
@@ -659,6 +674,37 @@ class JaredianGeneral:
         anim_scale = 1.35 if self.phase == 3 else 1.0
         self.animator.update(dt * anim_scale)
 
+    def _push_out_of_solids(self, solid_rects: list[pygame.Rect], playfield: pygame.Rect) -> bool:
+        """Resolve any overlap with solids along the shallowest axis so the boss never embeds."""
+        inner = playfield.inflate(-settings.TILE_SIZE * 2, -settings.TILE_SIZE * 2)
+        pushed = False
+        for _ in range(4):
+            moved = False
+            for solid in solid_rects:
+                if not self.rect.colliderect(solid):
+                    continue
+                overlap_left = self.rect.right - solid.left
+                overlap_right = solid.right - self.rect.left
+                overlap_top = self.rect.bottom - solid.top
+                overlap_bottom = solid.bottom - self.rect.top
+                min_pen = min(overlap_left, overlap_right, overlap_top, overlap_bottom)
+                if min_pen == overlap_left:
+                    self.rect.right = solid.left
+                elif min_pen == overlap_right:
+                    self.rect.left = solid.right
+                elif min_pen == overlap_top:
+                    self.rect.bottom = solid.top
+                else:
+                    self.rect.top = solid.bottom
+                moved = True
+                pushed = True
+            self.rect.clamp_ip(inner)
+            if not moved:
+                break
+        if pushed:
+            self.x, self.y = float(self.rect.centerx), float(self.rect.centery)
+        return pushed
+
     def _move_boss(
         self,
         dx: float,
@@ -668,6 +714,8 @@ class JaredianGeneral:
         solid_rects: list[pygame.Rect],
         playfield: pygame.Rect,
     ) -> None:
+        inner = playfield.inflate(-settings.TILE_SIZE * 2, -settings.TILE_SIZE * 2)
+        hit_x_solid: pygame.Rect | None = None
         self.x += dx * speed * dt
         self.rect.centerx = int(round(self.x))
         for solid in solid_rects:
@@ -677,8 +725,18 @@ class JaredianGeneral:
                 elif dx < 0:
                     self.rect.left = solid.right
                 self.x = float(self.rect.centerx)
+                hit_x_solid = solid
+
+        # Clean corner slide on X graze; head-on hit reverses stride_dir once
+        if hit_x_solid is not None:
+            v_overlap = min(self.rect.bottom, hit_x_solid.bottom) - max(self.rect.top, hit_x_solid.top)
+            if dy == 0.0 and 0 < v_overlap <= 24:
+                slide_y = -1.0 if self.rect.centery < hit_x_solid.centery else 1.0
+                dy = slide_y * 0.65
+            else:
                 self.stride_dir *= -1.0
 
+        hit_y_solid: pygame.Rect | None = None
         self.y += dy * speed * dt
         self.rect.centery = int(round(self.y))
         for solid in solid_rects:
@@ -688,9 +746,24 @@ class JaredianGeneral:
                 elif dy < 0:
                     self.rect.top = solid.bottom
                 self.y = float(self.rect.centery)
+                hit_y_solid = solid
 
-        self.rect.clamp_ip(playfield.inflate(-settings.TILE_SIZE * 2, -settings.TILE_SIZE * 2))
+        # If moving nearly vertically into a flat obstacle (e.g. Row 7 machinery), slide laterally
+        if hit_y_solid is not None and abs(dx) < 0.15:
+            slide_x = -1.0 if self.rect.centerx < hit_y_solid.centerx else 1.0
+            self.x += slide_x * speed * 0.65 * dt
+            self.rect.centerx = int(round(self.x))
+            for solid in solid_rects:
+                if self.rect.colliderect(solid):
+                    if slide_x > 0:
+                        self.rect.right = solid.left
+                    else:
+                        self.rect.left = solid.right
+                    self.x = float(self.rect.centerx)
+
+        self.rect.clamp_ip(inner)
         self.x, self.y = float(self.rect.centerx), float(self.rect.centery)
+        self._push_out_of_solids(solid_rects, playfield)
 
     def _update_dash(self, dt: float, solid_rects: list[pygame.Rect], playfield: pygame.Rect) -> None:
         self.dash_timer -= dt
@@ -709,12 +782,37 @@ class JaredianGeneral:
                 interval=0.032,
             )
             spd = self.stats["dash_speed"] * self._speed_mult()
-            self.x += self.dash_dir[0] * spd * dt
-            self.y += self.dash_dir[1] * spd * dt
-            self.rect.center = (int(round(self.x)), int(round(self.y)))
-            hit = any(self.rect.colliderect(s) for s in solid_rects)
-            self.rect.clamp_ip(playfield.inflate(-settings.TILE_SIZE * 2, -settings.TILE_SIZE * 2))
+            inner = playfield.inflate(-settings.TILE_SIZE * 2, -settings.TILE_SIZE * 2)
+            hit = False
+
+            # Axis-separated collision & push-out so dash stops flush outside solids
+            dx_step = self.dash_dir[0] * spd * dt
+            self.x += dx_step
+            self.rect.centerx = int(round(self.x))
+            for solid in solid_rects:
+                if self.rect.colliderect(solid):
+                    if dx_step > 0:
+                        self.rect.right = solid.left
+                    elif dx_step < 0:
+                        self.rect.left = solid.right
+                    self.x = float(self.rect.centerx)
+                    hit = True
+
+            dy_step = self.dash_dir[1] * spd * dt
+            self.y += dy_step
+            self.rect.centery = int(round(self.y))
+            for solid in solid_rects:
+                if self.rect.colliderect(solid):
+                    if dy_step > 0:
+                        self.rect.bottom = solid.top
+                    elif dy_step < 0:
+                        self.rect.top = solid.bottom
+                    self.y = float(self.rect.centery)
+                    hit = True
+
+            self.rect.clamp_ip(inner)
             self.x, self.y = float(self.rect.centerx), float(self.rect.centery)
+            self._push_out_of_solids(solid_rects, playfield)
             if hit or self.dash_timer <= 0.0:
                 self.dash_state = "recover"
                 self.dash_timer = self.stats["dash_recovery"]

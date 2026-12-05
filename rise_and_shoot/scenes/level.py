@@ -343,8 +343,7 @@ class Level:
                 self.mouse_aim_active = False
             elif event.key == pygame.K_q:
                 self.player.switch_weapon()
-                if self.tutorial_phase and self.tutorial is not None and self.tutorial.step_idx == 2:
-                    self.tutorial.advance()
+                self._advance_tutorial_weapon_switch()
             elif event.key in (pygame.K_e, pygame.K_LSHIFT):
                 if event.key == pygame.K_LSHIFT and self.player.is_jett_active:
                     self.player.trigger_jett_dash(self.vfx)
@@ -364,13 +363,17 @@ class Level:
                 self.mouse_pos = event.pos
             elif event.button == 3:
                 self.player.switch_weapon()
-                if self.tutorial_phase and self.tutorial is not None and self.tutorial.step_idx == 2:
-                    self.tutorial.advance()
+                self._advance_tutorial_weapon_switch()
         elif event.type == pygame.MOUSEWHEEL:
             self.player.switch_weapon()
-            if self.tutorial_phase and self.tutorial is not None and self.tutorial.step_idx == 2:
-                self.tutorial.advance()
+            self._advance_tutorial_weapon_switch()
         return None
+
+    def _advance_tutorial_weapon_switch(self) -> None:
+        """Advance Level 1 tutorial Step 2 -> Step 3 and refresh ability cooldown immediately."""
+        if self.tutorial_phase and self.tutorial is not None and self.tutorial.step_idx == 2:
+            self.tutorial.advance()
+            self.player.ability_cooldown = 0.0
 
     def trigger_shake(self, duration: float = 0.16, intensity: int = 5) -> None:
         self.camera.trigger_shake(duration, intensity)
@@ -405,7 +408,6 @@ class Level:
         prev_px, prev_py = self.player.x, self.player.y
         prev_bullets = len(self.bullets)
         prev_ab_cd = self.player.ability_cooldown
-        prev_weapon_slot = self.player.weapon_slot
 
         mouse_buttons = pygame.mouse.get_pressed()
         mouse_firing = bool(mouse_buttons[0])
@@ -539,19 +541,15 @@ class Level:
             self._rebuild_solid_rects()
 
         if self.tutorial_phase and self.tutorial is not None:
-            prev_step = self.tutorial.step_idx
-            if prev_step == 0 and (abs(self.player.x - prev_px) > 0.5 or abs(self.player.y - prev_py) > 0.5):
+            step = self.tutorial.step_idx
+            if step == 0 and (abs(self.player.x - prev_px) > 0.5 or abs(self.player.y - prev_py) > 0.5):
                 self.tutorial.advance()
-            elif prev_step == 1 and (len(self.bullets) > prev_bullets or self.player.attack_anim_timer > 0.0):
+            elif step == 1 and (len(self.bullets) > prev_bullets or self.player.attack_anim_timer > 0.0):
                 self.tutorial.advance()
-            elif prev_step == 2 and self.player.weapon_slot != prev_weapon_slot:
+            elif step == 3 and self.player.ability_cooldown > prev_ab_cd:
                 self.tutorial.advance()
-            elif prev_step == 3 and self.player.ability_cooldown > prev_ab_cd:
+            elif step == 4 and (props_changed or (not self.crates and not self.barrels)):
                 self.tutorial.advance()
-            elif prev_step == 4 and (props_changed or (not self.crates and not self.barrels)):
-                self.tutorial.advance()
-            if self.tutorial.step_idx == 3 and prev_step != 3:
-                self.player.ability_cooldown = 0.0
 
         # 7. Prune finished entities & VFX
         self.enemies = [e for e in self.enemies if e.alive]
